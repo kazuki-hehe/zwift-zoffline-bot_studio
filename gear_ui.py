@@ -31,10 +31,20 @@ GREEN = "#3fd07f"
 TILE = "#e9ebee"      # 参考截图里的浅灰装备卡底
 TILE2 = "#dfe3e6"     # 无预览图时的稍暗卡底
 LABELBAR = "#171d24"
+CAP_FG = "#cfd8e2"     # 卡片底条标题字
+CAP_YEAR = "#8c98a6"
+CAP_DIM = "#9aa5b1"
+
+
+def apply_palette(pal):
+    """由 bot_studio 的主题切换调用：同名的模块变量换成新主题色。"""
+    g = globals()
+    for k, v in pal.items():
+        if k in g:
+            g[k] = v
 
 CATS = [
-    ("frame", "车架", "bike_frame", "frame_zwiftcarbon"),
-    ("wheel", "轮组", "bike_wheel_front", "wheel_bontrager"),
+    ("frame", "车架", "bike_frame", "frame_zwiftcarbon"),    ("wheel", "轮组", "bike_wheel_front", "wheel_bontrager"),
     ("jersey", "车衣", "ride_jersey", "custom_icon_jersey"),
     ("helmet", "头盔", "ride_helmet_type", "zwifthelmet"),
     ("glasses", "眼镜", "glasses_type", "glasses_generic01"),
@@ -113,15 +123,15 @@ class Card(tk.Canvas):
         elif self._icon is not None:
             self.create_image(CARD_W // 2, cy - 4, image=self._icon)
             self.create_text(CARD_W // 2, CARD_H - 46, text="无客户端位图",
-                             fill="#9aa5b1", font=("Segoe UI", 7))
+                             fill=CAP_DIM, font=("Segoe UI", 7))
         year = str(self.item.get("year") or "")
         if year:
-            self.create_text(CARD_W - 12, 14, text=year, fill="#8c98a6",
+            self.create_text(CARD_W - 12, 14, text=year, fill=CAP_YEAR,
                              font=("Segoe UI", 7), anchor="e")
         name = self.item.get("name", "")
         if len(name) > 16:
             name = name[:15] + "…"
-        self.create_text(CARD_W // 2, CARD_H - 16, text=name, fill="#cfd8e2",
+        self.create_text(CARD_W // 2, CARD_H - 16, text=name, fill=CAP_FG,
                          font=("Segoe UI", 8))
         self._paint_state()
 
@@ -809,3 +819,4 @@ class GarageWindow(tk.Toplevel):
         self.profile_path = path
         self._toast("已写入 %s · %d 项装备 · %d 字节（原档已备份 .bak）" % (
             os.path.basename(path), len(gear), n))
+

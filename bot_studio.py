@@ -59,9 +59,64 @@ GREEN = "#3fd07f"
 YELLOW = "#ffc94d"
 RED = "#ff5a5f"
 
+# 署名徽章（参考图：浅桃底 + 橙色粗字），两种主题都保持这个样子
+SIG_BG = "#ffe9df"
+SIG_LINE = "#f7c9b4"
+SIG_FG = "#f4510a"
+
+# 曲线画布（跟随主题）
+CHART_BG = "#0a0e13"
+CHART_GRID = "#1a222b"
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", SCRIPT_DIR), "BotStudio")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+
+import studio_theme  # noqa: E402  （同目录模块）
+
+
+def apply_palette(pal):
+    """把主题色写成本模块的全局变量（+衍生的 BGO），车库模块同步一份。"""
+    g = globals()
+    for k, v in pal.items():
+        if k in g:
+            g[k] = v
+    g["BGO"] = blend(g["ORANGE"], g["BG"], 0.82)
+    try:
+        import gear_ui
+        gear_ui.apply_palette(pal)
+    except Exception:
+        pass
+
+
+THEME_MODE = os.environ.get("BS_THEME", "")
+
+
+def current_palette():
+    mode = THEME_MODE or config_read().get("theme") or "system"
+    pal, real = studio_theme.palette_for(mode)
+    return pal, mode, real
+
+
+def config_read():
+    try:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def config_write(**kv):
+    d = config_read()
+    d.update(kv)
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
 
 FLAG_DIR = os.path.join(SCRIPT_DIR, "flags")
 FLAG_W, FLAG_H = 42, 21
@@ -632,12 +687,7 @@ def norm_storage(p):
 
 
 def save_config(storage):
-    try:
-        os.makedirs(CONFIG_DIR, exist_ok=True)
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-            json.dump({"storage": storage}, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
+    config_write(storage=storage)
 
 
 CACHE_PATH = os.path.join(CONFIG_DIR, "stats_cache.json")
@@ -750,7 +800,7 @@ class RoundButton(tk.Canvas):
     """圆角按钮，Zwift 风格（悬停变亮，可按 accent 高亮）。"""
 
     def __init__(self, master, text, command=None, width=None, height=28,
-                 fill=PANEL3, fg=FG, font=None, radius=9, padx=15,
+                 fill=None, fg=None, font=None, radius=9, padx=15,
                  accent=False, tip=None):
         try:
             bg = master.cget("background")
@@ -758,6 +808,8 @@ class RoundButton(tk.Canvas):
             bg = PANEL
         super().__init__(master, bg=bg, highlightthickness=0, bd=0,
                          height=height, width=width or 20)
+        fill = fill or PANEL3
+        fg = fg or FG
         self._font = font or ("Microsoft YaHei", 9)
         self._cmd = command
         self._base = ORANGE if accent else fill
@@ -809,7 +861,7 @@ class BotChart(tk.Canvas):
     PAD_L, PAD_R, PAD_T, PAD_B = 54, 58, 26, 26
 
     def __init__(self, master, app):
-        super().__init__(master, bg="#0a0e13", highlightthickness=0)
+        super().__init__(master, bg=CHART_BG, highlightthickness=0)
         self.app = app
         self.bot = None
         self.sel = None
@@ -880,7 +932,7 @@ class BotChart(tk.Canvas):
         # 网格
         for i in range(5):
             yy = y0 + (ye - y0) * i / 4.0
-            self.create_line(x0, yy, x1, yy, fill="#1a222b")
+            self.create_line(x0, yy, x1, yy, fill=CHART_GRID)
             self.create_text(x0 - 7, yy, text="%d" % round(pmax * (1 - i / 4.0)),
                              fill=ORANGE2, anchor="e", font=self.app.f_num(8))
             self.create_text(x1 + 7, yy, text="%.1f" % (smax * (1 - i / 4.0)),
@@ -891,7 +943,7 @@ class BotChart(tk.Canvas):
                          font=self.app.f_num(8, True))
         self.create_text(x0 - 7, ye + 4, text="m", fill=GREEN, anchor="e",
                          font=self.app.f_num(8, True))
-        self.create_line(x0, ye, x1, ye, fill="#2b3641")
+        self.create_line(x0, ye, x1, ye, fill=LINE)
 
         n = len(st)
         step = max(1, n // max(240, int((x1 - x0) / 1.6)))
@@ -938,7 +990,7 @@ class BotChart(tk.Canvas):
         for i in range(6):
             tt = tmax * i / 5.0
             xx = tx(tt)
-            self.create_line(xx, y1, xx, y1 + 5, fill="#2b3641")
+            self.create_line(xx, y1, xx, y1 + 5, fill=LINE)
             self.create_text(xx, y1 + 8, text=fmt_dur(tt), fill=SUB,
                              anchor="n", font=self.app.f_num(8))
 
@@ -962,7 +1014,7 @@ class BotChart(tk.Canvas):
             bx = min(max(x + 12, x0), x1 - tw)
             pts = round_pts(tw, 22, 6)
             self.create_polygon([(bx + p[0], y0 + 8 + p[1]) for p in pts],
-                                fill="#12171d", outline="#33404d")
+                                fill=PANEL2, outline=LINE)
             self.create_text(bx + 8, y0 + 19, text=text, fill=FG, anchor="w",
                              font=self.app.f_num(9))
 
@@ -1070,6 +1122,9 @@ def prefs_set(key, value):
 class App(tk.Tk):
     def __init__(self, storage=None):
         super().__init__()
+        pal, self._theme_mode, real = current_palette()
+        self._theme_real = real
+        apply_palette(pal)
         self.title(APP_TITLE)
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         w, h = min(1520, sw - 60), min(940, sh - 92)
@@ -1103,6 +1158,24 @@ class App(tk.Tk):
         self.after(150, self.scan)
         self.bind("<Control-s>", lambda e: self.save_current())
         self.bind("<F5>", lambda e: self.scan())
+        self._sys_light = studio_theme.system_is_light()
+        self.after(4000, self._watch_system)
+
+    def _watch_system(self):
+        """跟随系统模式下，系统切深浅色时自动跟着换。"""
+        try:
+            if self._theme_mode == "system":
+                sl = studio_theme.system_is_light()
+                if sl != self._sys_light:
+                    self._sys_light = sl
+                    self.set_theme("system", persist=False)
+        except Exception:
+            pass
+        finally:
+            try:
+                self.after(4000, self._watch_system)
+            except Exception:
+                pass
 
     def _dump_geom(self):
         lines = ["win %d %d" % (self.winfo_width(), self.winfo_height())]
@@ -1230,7 +1303,7 @@ class App(tk.Tk):
         trow = tk.Frame(titles, bg=BG2)
         trow.pack(anchor="w")
         self.label(trow, "BOT STUDIO", FG, 16, True).pack(side="left")
-        self.label(trow, "浅墨殇影", ORANGE2, 10, True).pack(side="left", padx=(10, 0))
+        self._build_signature(trow)
         self.label(titles, "ZOFFLINE · GHOST EDITOR", DIM, 8).pack(anchor="w")
 
         tools = tk.Frame(bar, bg=BG2)
@@ -1239,6 +1312,8 @@ class App(tk.Tk):
         self.btn(tools, "重新扫描 F5", self.scan).pack(side="left", padx=3)
         self.btn(tools, "保存当前", self.save_current, accent=True).pack(side="left", padx=3)
         self.btn(tools, "保存全部", self.save_all).pack(side="left", padx=3)
+        self._theme_btn = self.btn(tools, self._theme_text(), self.cycle_theme)
+        self._theme_btn.pack(side="left", padx=(12, 3))
 
         info = tk.Frame(bar, bg=BG2)
         info.pack(side="right", padx=16, pady=10)
@@ -1249,6 +1324,101 @@ class App(tk.Tk):
                                    bg=BG2, fg=SUB, font=self.f_num(9), anchor="e",
                                    justify="right", wraplength=520)
         self.path_label.pack(side="right", padx=(0, 6))
+
+    # ---------------- 署名徽章 / 主题 ----------------
+    def _build_signature(self, parent):
+        """「浅墨殇影」= 参考图那种浅桃底 + 橙色粗字的圆角小徽章。"""
+        c = tk.Canvas(parent, width=92, height=28, bg=BG2, highlightthickness=0)
+        c.pack(side="left", padx=(10, 0), pady=(1, 0))
+        self.sig_canvas = c
+        self._paint_signature()
+
+    def _paint_signature(self):
+        try:
+            c = self.sig_canvas
+            c.configure(bg=BG2)
+            c.delete("all")
+            c.create_polygon(round_pts(92, 28, 8), smooth=True,
+                             fill=SIG_BG, outline=SIG_LINE, width=1)
+            c.create_text(46, 14, text="浅墨殇影", fill=SIG_FG,
+                          font=(self.FONT, 11, "bold"))
+        except Exception:
+            pass
+
+    def _theme_text(self):
+        return "主题：%s" % studio_theme.MODE_LABEL.get(self._theme_mode, "跟随系统")
+
+    def cycle_theme(self):
+        order = ("system", "light", "dark")
+        i = order.index(self._theme_mode) if self._theme_mode in order else 0
+        self.set_theme(order[(i + 1) % len(order)])
+
+    def set_theme(self, mode, persist=True):
+        pal, real = studio_theme.palette_for(mode)
+        self._theme_mode = mode
+        self._theme_real = real
+        if persist:
+            config_write(theme=mode)
+        apply_palette(pal)
+        self._rebuild_ui()
+
+    def _rebuild_ui(self):
+        """换色后整窗重建（控件颜色都是创建时取的全局色）。"""
+        kw = world = route = ""
+        tabtx = ""
+        world, route, kw = "全部", "全部", ""
+        try:
+            kw = self.filter_var.get()
+            world = self.world_var.get()
+            route = self.route_var.get()
+        except Exception:
+            pass
+        try:
+            tabtx = self.notebook.tab(self.notebook.select(), "text").strip()
+        except Exception:
+            pass
+        cur = self.current
+        for w in self.winfo_children():
+            w.destroy()
+        self.configure(bg=BG)
+        self._init_style()
+        self._build_header()
+        self._build_body()
+        self._build_status()
+        self.after(60, self._place_sash)
+        self.after(450, self._place_sash)
+        try:
+            worlds = sorted({b.world for b in self.bots}, key=lambda x: (len(x), x))
+            self.world_cb.config(values=["全部"] + worlds)
+            routes = sorted({b.route for b in self.bots if b.route})
+            self.route_cb.config(values=["全部"] + routes)
+            self.world_var.set(world if world in ["全部"] + worlds else "全部")
+            self.route_var.set(route if route in ["全部"] + routes else "全部")
+            self.filter_var.set(kw)
+        except Exception:
+            pass
+        self.apply_filter()
+        self._paint_chip(len(self.bots), sum(1 for b in self.bots if b.dirty))
+        if tabtx:
+            for i in self.notebook.tabs():
+                if tabtx in self.notebook.tab(i, "text"):
+                    self.notebook.select(i)
+                    break
+        if cur is not None:
+            self._select_bot(cur)
+        if self._riders:
+            try:
+                nm = os.path.basename(self._rider_path) if self._rider_path else "bot_teams.txt"
+                self.rider_path_label.config(text="%s   ·   %d 人" % (nm, len(self._riders)))
+                self._render_riders()
+                if self._riders_dirty:
+                    self.rider_dirty_label.config(text="● 未保存")
+                if self._sel_rider is not None and self.rider_tree.exists(str(self._sel_rider)):
+                    self.rider_tree.selection_set(str(self._sel_rider))
+                    self._refresh_detail()
+            except Exception:
+                pass
+        self._theme_btn = getattr(self, "_theme_btn", None)
 
     def _paint_chip(self, n_bots, n_dirty=0):
         c = self.count_chip
@@ -3194,3 +3364,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
