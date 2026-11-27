@@ -1041,6 +1041,30 @@ class BotChart(tk.Canvas):
 
 BGO = blend(ORANGE, BG, 0.82)
 
+PREFS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".studio_prefs.json")
+
+
+def prefs_load():
+    try:
+        with open(PREFS_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def prefs_set(key, value):
+    d = prefs_load()
+    if value in (None, ""):
+        d.pop(key, None)
+    else:
+        d[key] = value
+    try:
+        with open(PREFS_PATH, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
 
 # ==================================================== 主窗口 ============
 class App(tk.Tk):
@@ -1489,8 +1513,10 @@ class App(tk.Tk):
                                           font=self.f_ui(9))
         self.rider_dirty_label.pack(side="left", padx=8)
         self.btn(top, "导出 JSON", self.export_riders_json, height=24).pack(side="right", padx=3)
-        self.btn(top, "另存 bot.txt", self.save_riders, height=24, accent=True).pack(side="right", padx=3)
+        self.btn(top, "保存名单", self.save_riders, height=24, accent=True).pack(side="right", padx=3)
         self.btn(top, "重新加载", self.load_riders, height=24).pack(side="right", padx=3)
+        self.btn(top, "默认名单", self.riders_use_default, height=24).pack(side="right", padx=3)
+        self.btn(top, "加载名单…", self.riders_choose_file, height=24).pack(side="right", padx=3)
 
         bulk = tk.Frame(f, bg=PANEL)
         bulk.pack(fill="x", padx=14, pady=(0, 6))
@@ -2208,23 +2234,33 @@ class App(tk.Tk):
         self.set_status("移入回收目录 %d 个" % moved)
 
     # ================================================== 车手名单 ========
-    def load_riders(self):
+    def load_riders(self, path=None):
         if not self.storage:
             return
-        cands = [os.path.join(self.storage, "bot.txt"),
-                 os.path.join(self.storage, "bot_teams.txt")]
-        path = next((p for p in cands if os.path.exists(p)), None)
         if not path:
-            self.rider_path_label.config(text="未找到 bot.txt / bot_teams.txt")
+            cands = [os.path.join(self.storage, "bot.txt"),
+                     os.path.join(self.storage, "bot_teams.txt")]
+            last = prefs_load().get("rider_file")
+            if last and os.path.exists(last):
+                cands.insert(0, last)
+            path = next((p for p in cands if os.path.exists(p)), None)
+        if not path or not os.path.exists(path):
+            self.rider_path_label.config(text="未找到 bot.txt / bot_teams.txt，可点「加载名单…」手动选")
             return
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            self._riders = [dict(r) for r in data.get("riders", [])]
+            if isinstance(data, list):
+                seq = data
+            elif isinstance(data, dict):
+                seq = data.get("riders") or data.get("bots") or []
+            else:
+                seq = []
+            self._riders = [dict(r) for r in seq]
             self._rider_path = path
             self._riders_dirty = False
         except Exception as ex:
-            messagebox.showerror(APP_TITLE, "名单解析失败：%s" % ex)
+            messagebox.showerror(APP_TITLE, "名单解析失败（%s）：\n%s" % (os.path.basename(path), ex))
             return
         self.rider_path_label.config(text="%s   ·   %d 人" % (os.path.basename(path), len(self._riders)))
         self.rider_dirty_label.config(text="")
@@ -2237,6 +2273,33 @@ class App(tk.Tk):
             self._sel_rider = None
             self._refresh_detail()
         self._prefetch_flags()
+
+    def riders_choose_file(self):
+        """手动挑选 bot.txt / bot_teams.txt（可指向任意目录的名单文件）。"""
+        if self._riders_dirty and not messagebox.askyesno(
+                APP_TITLE, "当前名单有未保存的修改，切换文件会丢弃，继续？"):
+            return
+        cur = self._rider_path or (os.path.join(self.storage, "bot_teams.txt") if self.storage else "")
+        init_dir = os.path.dirname(cur) if cur else (self.storage or os.getcwd())
+        p = filedialog.askopenfilename(
+            title="选择车手名单文件（bot.txt / bot_teams.txt）",
+            initialdir=init_dir,
+            initialfile=os.path.basename(cur) if cur else "bot_teams.txt",
+            filetypes=[("名单文件", "*.txt *.json"), ("JSON", "*.json"), ("文本", "*.txt"), ("所有文件", "*.*")])
+        if not p:
+            return
+        prefs_set("rider_file", p)
+        self.load_riders(p)
+        if self._riders:
+            self.set_status("已加载名单 %s（%d 人）" % (p, len(self._riders)))
+
+    def riders_use_default(self):
+        """切回 storage 目录下的默认名单。"""
+        if not self.storage:
+            return
+        prefs_set("rider_file", "")
+        self.load_riders()
+        self.set_status("已切回默认名单")
 
     # ---- 国旗 ----
     def _flag_photo(self, iso):
@@ -2753,7 +2816,7 @@ class App(tk.Tk):
     def save_riders(self):
         if not self._riders:
             return
-        path = os.path.join(self.storage, "bot.txt")
+        path = self._rider_path or os.path.join(self.storage, "bot.txt")
         try:
             if os.path.exists(path) and not os.path.exists(path + ".bak"):
                 shutil.copy2(path, path + ".bak")
@@ -2761,7 +2824,8 @@ class App(tk.Tk):
                 json.dump({"riders": self._riders}, f, ensure_ascii=False, indent=2)
             self._riders_dirty = False
             self.rider_dirty_label.config(text="已保存")
-            self.rider_path_label.config(text="bot.txt   ·   %d 人" % len(self._riders))
+            self.rider_path_label.config(text="%s   ·   %d 人"
+                                         % (os.path.basename(path), len(self._riders)))
             self.set_status("名单已写入 %s" % path)
         except Exception as ex:
             messagebox.showerror(APP_TITLE, "保存失败：%s" % ex)

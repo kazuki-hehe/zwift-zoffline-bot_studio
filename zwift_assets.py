@@ -231,6 +231,15 @@ def tgax_size(data):
     return w, h, typ, data
 
 
+def tgax_prefix_len(data):
+    """tgax 头第 1 个 u16 是「跳过多少字节才是 DXT 数据」。
+    少数贴图（如 Wheel_BlackIncThreeZero2026）这里是 14，不跳过会解成彩色噪声。"""
+    if len(data) < 18:
+        return 0
+    d0 = struct.unpack_from("<H", data, 0)[0]
+    return d0 if 0 < d0 <= 64 and 18 + d0 <= len(data) else 0
+
+
 def tgax_to_image(data):
     """tgax -> PIL.Image (RGBA)。type==24 为 DXT1，其它按 DXT5。"""
     from PIL import Image
@@ -238,7 +247,7 @@ def tgax_to_image(data):
     if not w or not h or w > 4096 or h > 4096:
         raise ValueError("bad tgax header")
     block_bytes = 8 if typ == 24 else 16
-    payload = data[18:]
+    payload = data[18 + tgax_prefix_len(data):]
 
     # 计算 mip 层数（同时校验总长度）
     div_candidates = []
