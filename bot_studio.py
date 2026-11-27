@@ -1531,8 +1531,7 @@ class App(tk.Tk):
         self.r_suffix.pack(side="left")
         self.btn(bulk, "应用", self.riders_add_suffix, height=24).pack(side="left", padx=4)
 
-        self.label(bulk, "国家", DIM, 8).pack(side="left", padx=(12, 4))
-        self.btn(bulk, "国家 / 地区 ▾", self.riders_pick_country, height=24).pack(side="left")
+        self.btn(bulk, "国家 / 地区 ▾", self.riders_pick_country, height=24).pack(side="left", padx=(14, 0))
         self.r_country = self.entry(bulk, 6)
         self.r_country.pack(side="left", padx=4)
         self.btn(bulk, "统一", self.riders_set_country, height=24).pack(side="left", padx=4)
