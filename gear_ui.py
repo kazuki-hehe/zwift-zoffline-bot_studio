@@ -7,6 +7,7 @@
 
 rider 为 bot_teams.txt 里的车手 dict；on_apply(cat, item) 由调用方落盘。
 """
+import math
 import os
 import queue
 import threading
@@ -14,6 +15,11 @@ import tkinter as tk
 from tkinter import ttk
 
 import profile_io
+
+try:                      # 3D 预览依赖 numpy；缺了就退回 2D 缩略图
+    import zwift_3d as z3d
+except Exception:         # pragma: no cover
+    z3d = None
 
 BG = "#080b0f"
 BG2 = "#0d1218"
@@ -29,11 +35,19 @@ ORANGE2 = "#ff8a3d"
 BLUE = "#24a9ff"
 GREEN = "#3fd07f"
 TILE = "#e9ebee"      # 参考截图里的浅灰装备卡底
+RING = "#3f6bff"      # 选中轮组时轮圈外侧的高亮描边（Zwift 车库那种蓝圈）
+RING_SOFT = "#8fa9ff"
 TILE2 = "#dfe3e6"     # 无预览图时的稍暗卡底
 LABELBAR = "#171d24"
 CAP_FG = "#cfd8e2"     # 卡片底条标题字
 CAP_YEAR = "#8c98a6"
 CAP_DIM = "#9aa5b1"
+
+# 字体与间距：与 bot_studio 同一套（Bahnschrift 走字形，中文回退雅黑）
+FONT_NUM = "Bahnschrift"
+FONT_UI = "Microsoft YaHei UI"
+S2, S3, S4, S5 = 8, 12, 16, 20
+VER = "1.7"
 
 
 def apply_palette(pal):
@@ -54,6 +68,35 @@ CATS = [
 CARD_W, CARD_H = 138, 168
 IMG = 108
 PAGE = 120
+PV_W, PV_H = 356, 312            # 3D 预览画布：按 Zwift 车库那种大画幅陈列
+PV_BOX_W = 384
+
+
+def _hex_rgb(s, fallback=(233, 235, 238)):
+    """'#rrggbb' → (r, g, b)，供软渲染当底色用。"""
+    try:
+        s = str(s).strip()
+        if s.startswith("#") and len(s) == 7:
+            return tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
+    except Exception:
+        pass
+    return fallback
+
+
+def _is_light():
+    return sum(_hex_rgb(PANEL, (17, 22, 29))) > 300
+
+
+def _pv_bg():
+    """预览区底色：亮色用白卡片色，暗色用面板色（原来直接吃 TILE 会在深色下露白框）。"""
+    return TILE if _is_light() else PANEL2
+
+
+def _3d_grad():
+    """跟主题走：亮色用浅灰展厅底，暗色用深色展厅底（Zwift 车库那种感觉）。"""
+    if _is_light():                         # 亮色主题
+        return ((250, 251, 253), (223, 228, 234))
+    return ((30, 37, 46), (8, 11, 15))
 
 
 def rrect(cv, x0, y0, x1, y1, r, **kw):
@@ -123,16 +166,16 @@ class Card(tk.Canvas):
         elif self._icon is not None:
             self.create_image(CARD_W // 2, cy - 4, image=self._icon)
             self.create_text(CARD_W // 2, CARD_H - 46, text="无客户端位图",
-                             fill=CAP_DIM, font=("Segoe UI", 7))
+                             fill=CAP_DIM, font=(FONT_UI, 7))
         year = str(self.item.get("year") or "")
         if year:
             self.create_text(CARD_W - 12, 14, text=year, fill=CAP_YEAR,
-                             font=("Segoe UI", 7), anchor="e")
+                             font=(FONT_UI, 7), anchor="e")
         name = self.item.get("name", "")
         if len(name) > 16:
             name = name[:15] + "…"
         self.create_text(CARD_W // 2, CARD_H - 16, text=name, fill=CAP_FG,
-                         font=("Segoe UI", 8))
+                         font=(FONT_UI, 8))
         self._paint_state()
 
     def _paint_state(self):
@@ -141,7 +184,7 @@ class Card(tk.Canvas):
             rrect(self, 2, 2, CARD_W - 2, CARD_H - 2, 10, outline=ORANGE, width=2, tags="state")
             self.create_oval(CARD_W - 26, 6, CARD_W - 6, 26, fill=GREEN, outline="", tags="state")
             self.create_text(CARD_W - 16, 16, text="✓", fill="#0b1218",
-                             font=("Segoe UI", 10, "bold"), tags="state")
+                             font=(FONT_UI, 10, "bold"), tags="state")
 
     def set_selected(self, v):
         self.selected = v
@@ -179,6 +222,25 @@ class GarageWindow(tk.Toplevel):
         self._last_img = None
         self._hero = {}
         self._hero_pil = {}
+        # 3D 实时预览状态
+        self._3d_key = None
+        self._3d_scene = None
+        self._3d_scene_cache = {}
+        self._3d_yaw = 0.55
+        self._3d_pitch = -0.08
+        self._3d_zoom = 1.12
+        self._3d_spin = False
+        self._3d_swing = False
+        self._3d_phase = 0.0
+        self._3d_busy = False
+        self._3d_photo = None
+        self._3d_rings = []
+        self._3d_img_size = (PV_W - 8, PV_H - 8)
+        self._3d_hq = True
+        self._3d_drag = None
+        self._3d_job = None
+        self._3d_hold = 0
+        self._3d_note = ""
 
         self.title("Zwift 车库 · 装备可视化编辑")
         self.configure(bg=BG)
@@ -246,6 +308,13 @@ class GarageWindow(tk.Toplevel):
 
     def close(self):
         try:
+            if self._3d_job is not None:
+                self.after_cancel(self._3d_job)
+                self._3d_job = None
+        except Exception:
+            pass
+        self._3d_scene = None
+        try:
             if self._pump_job is not None:
                 self.after_cancel(self._pump_job)
                 self._pump_job = None
@@ -259,23 +328,28 @@ class GarageWindow(tk.Toplevel):
 
     # ---------------- 布局 ----------------
     def _build(self):
-        head = tk.Frame(self, bg=BG2, height=62)
+        head = tk.Frame(self, bg=BG2, height=60)
         head.pack(side="top", fill="x")
         head.pack_propagate(False)
         left = tk.Frame(head, bg=BG2)
         left.pack(side="left", padx=16, pady=9)
-        tk.Label(left, text="GARAGE", bg=BG2, fg=FG, font=("Bahnschrift", 15, "bold")).pack(anchor="w")
+        trow = tk.Frame(left, bg=BG2)
+        trow.pack(anchor="w")
+        tk.Label(trow, text="GARAGE", bg=BG2, fg=FG,
+                 font=(FONT_NUM, 15, "bold")).pack(side="left")
+        tk.Label(trow, text="v%s" % VER, bg=BG2, fg=DIM,
+                 font=(FONT_NUM, 8)).pack(side="left", padx=(8, 0), pady=(5, 0))
         src = os.path.dirname(self.db.assets_root.rstrip("\\/")) if getattr(self.db, "assets_root", "") else ""
         tk.Label(left, text="装备可视化 · 图形自动取自客户端 %s" % (src or "wad"),
-                 bg=BG2, fg=DIM, font=("Segoe UI", 8)).pack(anchor="w")
+                 bg=BG2, fg=DIM, font=(FONT_UI, 8)).pack(anchor="w")
         tk.Label(head, text=self.rider_label, bg=BG2, fg=SUB,
-                 font=("Segoe UI", 9)).pack(side="right", padx=16)
+                 font=(FONT_UI, 9)).pack(side="right", padx=16)
         btnbox = tk.Frame(head, bg=BG2)
         btnbox.pack(side="right", pady=10)
         for txt, cmd in (("读取客户端档", self._load_profile), ("写入客户端档", self._save_profile)):
             tk.Button(btnbox, text=txt, command=cmd, bg=PANEL, fg=SUB,
                       activebackground=PANEL2, activeforeground=FG, relief="flat",
-                      bd=0, font=("Segoe UI", 8), padx=10, pady=4, cursor="hand2"
+                      bd=0, font=(FONT_UI, 8), padx=10, pady=4, cursor="hand2"
                       ).pack(side="left", padx=(0, 6))
 
         body = tk.Frame(self, bg=BG)
@@ -285,19 +359,19 @@ class GarageWindow(tk.Toplevel):
         rail.pack(side="left", fill="y")
         rail.pack_propagate(False)
         tk.Label(rail, text="分 类", bg=PANEL, fg=DIM,
-                 font=("Segoe UI", 8)).pack(anchor="w", padx=16, pady=(12, 4))
+                 font=(FONT_UI, 8)).pack(anchor="w", padx=16, pady=(12, 4))
         self._tiles = {}
         for key, label, field, icon in CATS:
             self._tiles[key] = self._tile(rail, key, label, icon)
 
         foot = tk.Frame(rail, bg=PANEL)
         foot.pack(side="bottom", fill="x", pady=12, padx=12)
-        self.sel_label = tk.Label(foot, text="未选择", bg=PANEL, fg=SUB, font=("Segoe UI", 8),
+        self.sel_label = tk.Label(foot, text="未选择", bg=PANEL, fg=SUB, font=(FONT_UI, 8),
                                   wraplength=150, justify="left")
         self.sel_label.pack(anchor="w", pady=(0, 6))
         self.apply_btn = tk.Button(foot, text="应用到车手", command=self._apply,
-                                   bg=ORANGE, fg="#12161b", activebackground=ORANGE2,
-                                   relief="flat", bd=0, font=("Segoe UI", 9, "bold"), pady=6)
+                                   bg=ORANGE, fg="#ffffff", activebackground=ORANGE2,
+                                   relief="flat", bd=0, font=(FONT_UI, 9, "bold"), pady=6)
         self.apply_btn.pack(fill="x")
 
         preview = tk.Frame(body, bg=BG)
@@ -308,36 +382,36 @@ class GarageWindow(tk.Toplevel):
         right.pack(side="left", fill="both", expand=True)
         bar = tk.Frame(right, bg=BG)
         bar.pack(fill="x", padx=14, pady=(10, 6))
-        self.cat_title = tk.Label(bar, text="", bg=BG, fg=FG, font=("Segoe UI", 12, "bold"))
+        self.cat_title = tk.Label(bar, text="", bg=BG, fg=FG, font=(FONT_UI, 12, "bold"))
         self.cat_title.pack(side="left")
-        self.count_label = tk.Label(bar, text="", bg=BG, fg=DIM, font=("Segoe UI", 8))
+        self.count_label = tk.Label(bar, text="", bg=BG, fg=DIM, font=(FONT_UI, 8))
         self.count_label.pack(side="left", padx=(10, 14))
         nav = tk.Frame(bar, bg=BG)
         nav.pack(side="left")
         self.prev_btn = tk.Button(nav, text="‹", command=lambda: self._page(-1),
                                   bg=PANEL3, fg=SUB, activebackground=PANEL2,
-                                  relief="flat", bd=0, width=2, font=("Segoe UI", 8))
+                                  relief="flat", bd=0, width=2, font=(FONT_UI, 8))
         self.prev_btn.pack(side="left")
-        self.page_label = tk.Label(nav, text="", bg=BG, fg=SUB, font=("Segoe UI", 8), width=10)
+        self.page_label = tk.Label(nav, text="", bg=BG, fg=SUB, font=(FONT_UI, 8), width=10)
         self.page_label.pack(side="left", padx=4)
         self.next_btn = tk.Button(nav, text="›", command=lambda: self._page(1),
                                   bg=PANEL3, fg=SUB, activebackground=PANEL2,
-                                  relief="flat", bd=0, width=2, font=("Segoe UI", 8))
+                                  relief="flat", bd=0, width=2, font=(FONT_UI, 8))
         self.next_btn.pack(side="left")
         self.only_img_var = tk.IntVar(value=0)
         tk.Checkbutton(bar, text="只看有图", variable=self.only_img_var,
                        command=lambda: self._refresh_grid(),
                        bg=BG, fg=SUB, selectcolor=PANEL3, activebackground=BG,
-                       activeforeground=FG, font=("Segoe UI", 8), bd=0,
+                       activeforeground=FG, font=(FONT_UI, 8), bd=0,
                        highlightthickness=0).pack(side="right", padx=(8, 0))
         self.q_entry = tk.Entry(bar, width=18, bg=PANEL3, fg=FG, insertbackground=ORANGE2,
                                 relief="flat", highlightthickness=1, highlightbackground=LINE,
-                                highlightcolor=ORANGE, bd=0, font=("Segoe UI", 9))
+                                highlightcolor=ORANGE, bd=0, font=(FONT_UI, 9))
         self.q_entry.pack(side="right", padx=6)
         self.q_entry.bind("<KeyRelease>", self._on_query)
-        tk.Label(bar, text="搜索", bg=BG, fg=DIM, font=("Segoe UI", 8)).pack(side="right")
+        tk.Label(bar, text="搜索", bg=BG, fg=DIM, font=(FONT_UI, 8)).pack(side="right")
 
-        self.hint = tk.Label(right, text="", bg=BG, fg=DIM, font=("Segoe UI", 8), anchor="w")
+        self.hint = tk.Label(right, text="", bg=BG, fg=DIM, font=(FONT_UI, 8), anchor="w")
         self.hint.pack(fill="x", padx=16, pady=(0, 4))
 
         holder = tk.Frame(right, bg=BG)
@@ -356,31 +430,36 @@ class GarageWindow(tk.Toplevel):
 
     # ---------------- 装配预览 ----------------
     def _build_preview(self, parent):
-        box = tk.Frame(parent, bg=PANEL, width=316)
+        box = tk.Frame(parent, bg=PANEL, width=PV_BOX_W)
         box.pack(fill="y", expand=True)
         box.pack_propagate(False)
-        tk.Label(box, text="装 配 预 览", bg=PANEL, fg=DIM, font=("Segoe UI", 8),
+        tk.Label(box, text="装 配 预 览", bg=PANEL, fg=DIM, font=(FONT_UI, 8),
                  anchor="w").pack(fill="x", padx=14, pady=(12, 2))
         self.pv_rider = tk.Label(box, text=self.rider_label, bg=PANEL, fg=FG,
-                                 font=("Segoe UI", 10, "bold"), anchor="w",
-                                 wraplength=280, justify="left")
+                                 font=(FONT_UI, 10, "bold"), anchor="w",
+                                 wraplength=PV_BOX_W - 32, justify="left")
         self.pv_rider.pack(fill="x", padx=14, pady=(0, 8))
 
-        self.pv_canvas = tk.Canvas(box, width=288, height=246, bg=TILE,
+        self.pv_canvas = tk.Canvas(box, width=PV_W, height=PV_H, bg=_pv_bg(),
                                    highlightthickness=0)
         self.pv_canvas.pack(padx=14, pady=(0, 10))
         self._pv_photo = None
+        for seq, fn in (("<Button-1>", self._3d_press),
+                        ("<B1-Motion>", self._3d_move),
+                        ("<ButtonRelease-1>", self._3d_release)):
+            self.pv_canvas.bind(seq, fn)
 
         self.pv_name = tk.Label(box, text="未选择", bg=PANEL, fg=FG,
-                                font=("Segoe UI", 12, "bold"), anchor="w",
-                                wraplength=286, justify="left")
+                                font=(FONT_UI, 12, "bold"), anchor="w",
+                                wraplength=PV_BOX_W - 30, justify="left")
         self.pv_name.pack(fill="x", padx=14)
-        self.pv_meta = tk.Label(box, text="", bg=PANEL, fg=DIM, font=("Segoe UI", 8),
-                                anchor="w", wraplength=286, justify="left")
+        self.pv_meta = tk.Label(box, text="", bg=PANEL, fg=DIM, font=(FONT_UI, 8),
+                                anchor="w", wraplength=PV_BOX_W - 30, justify="left")
+        self.pv_meta.pack(fill="x", padx=14, pady=(2, 8))
         self.pv_meta.pack(fill="x", padx=14, pady=(2, 8))
 
         tk.Frame(box, bg=LINE, height=1).pack(fill="x", padx=14, pady=(0, 6))
-        tk.Label(box, text="车手当前装配", bg=PANEL, fg=DIM, font=("Segoe UI", 8),
+        tk.Label(box, text="车手当前装配", bg=PANEL, fg=DIM, font=(FONT_UI, 8),
                  anchor="w").pack(fill="x", padx=14, pady=(0, 4))
         self._slots = {}
         self._slot_box = tk.Frame(box, bg=PANEL)
@@ -391,9 +470,9 @@ class GarageWindow(tk.Toplevel):
             row.pack_propagate(False)
             mark = tk.Frame(row, bg=PANEL, width=3)
             mark.pack(side="left", fill="y")
-            tk.Label(row, text=label, bg=PANEL, fg=SUB, font=("Segoe UI", 8),
+            tk.Label(row, text=label, bg=PANEL, fg=SUB, font=(FONT_UI, 8),
                      width=4, anchor="w").pack(side="left", padx=(8, 6))
-            val = tk.Label(row, text="—", bg=PANEL, fg=FG, font=("Segoe UI", 8),
+            val = tk.Label(row, text="—", bg=PANEL, fg=FG, font=(FONT_UI, 8),
                            anchor="w")
             val.pack(side="left", fill="x", expand=True)
             for wg in (row, mark, val):
@@ -401,16 +480,253 @@ class GarageWindow(tk.Toplevel):
             self._slots[key] = {"row": row, "mark": mark, "val": val}
 
         self.pv_status = tk.Label(box, text="", bg=PANEL, fg=GREEN,
-                                  font=("Segoe UI", 8), anchor="w", wraplength=286,
+                                  font=(FONT_UI, 8), anchor="w", wraplength=286,
                                   justify="left")
         self.pv_status.pack(fill="x", padx=14, pady=(8, 0), side="bottom")
+
+    # ---------------- 3D 实时预览 ----------------
+    def _item_key(self, cat, item_id=None):
+        """车手当前装配里某一类的模型键（frame_xxx / wheel_xxx）。"""
+        gid = item_id if item_id is not None else self._current_id(cat)
+        if not gid:
+            return None
+        it = self.db.by_id.get(gid)
+        key = (it or {}).get("img") or ""
+        return key if key.startswith(cat + "_") else None
+
+    def _3d_model_key(self, cat, cur):
+        """整车预览：车架取选中的那台（否则用车手当前车架），轮组同理。"""
+        if z3d is None or cat not in ("frame", "wheel"):
+            return None
+        root = getattr(self.db, "data_root", None)
+        if not root or not os.path.isdir(root):
+            return None
+        fk = self._item_key("frame", (cur or {}).get("id") if cat == "frame" else None)
+        wk = self._item_key("wheel", (cur or {}).get("id") if cat == "wheel" else None)
+        try:
+            if fk and not z3d.has_model("frame", fk, root):
+                fk = None
+            if wk and not z3d.has_model("wheel", wk, root):
+                wk = None
+        except Exception:
+            return None
+        if fk and not wk:
+            wk = self._3d_default_wheel(root)
+        if not (fk or wk):
+            return None
+        return "%s|%s" % (fk or "", wk or "")
+
+    def _3d_default_wheel(self, root):
+        """车手当前轮组在客户端没网格时的兜底（取第一个能解析出网格的轮组）。"""
+        cache = getattr(self, "_3d_defwheel", None)
+        if cache is not None:
+            return cache or None
+        found = ""
+        try:
+            for it in self.db.by_id.values():
+                k = (it or {}).get("img") or ""
+                if not k.startswith("wheel_"):
+                    continue
+                if z3d.has_model("wheel", k, root):
+                    found = k
+                    break
+        except Exception:
+            found = ""
+        self._3d_defwheel = found
+        return found or None
+
+    def _3d_prepare(self):
+        key = self._3d_model_key(self.cat, self.selected_item)
+        if key is None:
+            if self._3d_key is not None or self._3d_scene is not None:
+                self._3d_key = None
+                self._3d_scene = None
+                self._3d_photo = None
+                self._3d_note = ""
+            return
+        if key == self._3d_key and (self._3d_scene or self._3d_note):
+            return
+        self._3d_key = key
+        self._3d_phase = 0.0
+        self._3d_yaw = 0.62
+        self._3d_pitch = -0.03
+        self._3d_zoom = 1.12
+        self._3d_hq = True
+        self._3d_rings = []
+        if key in self._3d_scene_cache:
+            self._3d_scene = self._3d_scene_cache[key]
+            self._3d_note = ""
+            self._3d_kick()
+            return
+        self._3d_scene = None
+        self._3d_note = "3D 网格解析中…"
+        root = self.db.data_root
+        fk, wk = (key.split("|", 1) + ["", ""])[:2]
+
+        def work():
+            sc = None
+            try:
+                sc = z3d.load_bike(fk or None, wk or None, root)
+            except Exception:
+                sc = None
+            self._q.put(("s3d:" + key, sc))
+
+        threading.Thread(target=work, daemon=True).start()
+        self._pump()
+
+    def _3d_kick(self):
+        if self._3d_job is None:
+            self._3d_job = self.after(40, self._3d_step)
+
+    def _3d_size(self):
+        try:
+            w = int(self.pv_canvas.cget("width"))
+            h = int(self.pv_canvas.cget("height"))
+        except Exception:
+            w, h = PV_W, PV_H
+        return max(w - 8, 64), max(h - 8, 64)
+
+    def _3d_step(self):
+        self._3d_job = None
+        try:
+            alive = self.winfo_exists()
+        except Exception:
+            alive = False
+        if not alive or not self._3d_scene:
+            return
+        if not self._3d_busy:
+            moving = bool(self._3d_drag) or self._3d_spin
+            if not (moving or self._3d_hq):
+                self._3d_job = self.after(60, self._3d_step)
+                return
+            self._3d_busy = True
+            sc = self._3d_scene
+            yaw, pitch, zoom = self._3d_yaw, self._3d_pitch, self._3d_zoom
+            W, H = self._3d_size()
+            self._3d_img_size = (W, H)
+            bg = TILE
+            try:
+                bg = self.pv_canvas.cget("bg")
+            except Exception:
+                pass
+            bg = _hex_rgb(bg)
+            grad = _3d_grad()
+            boost = 1.0 if _is_light() else 1.12
+            # 交互中（拖拽/自转）走轻量网格 + 低超采样，停手后再补一张高质量静帧
+            if moving:
+                use = z3d.lite_scene(sc, 4200)
+                ss = 1.15
+            else:
+                use = sc
+                ss = 1.75
+                self._3d_hq = False
+            rings = self.cat == "wheel"
+
+            def work():
+                out = (None, [])
+                try:
+                    out = z3d.render(use, (W, H), yaw=yaw, pitch=pitch,
+                                     zoom=zoom, bg=bg, grad=grad, ss=ss,
+                                     shadow=True, boost=boost, rings=rings,
+                                     reflection=not moving)
+                except Exception:
+                    out = (None, [])
+                self._q.put(("s3di:", out))
+
+            threading.Thread(target=work, daemon=True).start()
+            if self._3d_spin:
+                self._3d_yaw += 0.028
+        self._3d_job = self.after(36, self._3d_step)
+
+    def _3d_press(self, ev):
+        self._3d_drag = (ev.x, ev.y, self._3d_yaw, self._3d_pitch)
+        self._3d_spin = False
+        self._3d_hold = 0
+
+    def _3d_move(self, ev):
+        if not self._3d_drag or not self._3d_scene:
+            return
+        x0, y0, yaw0, pitch0 = self._3d_drag
+        self._3d_yaw = yaw0 + (ev.x - x0) * 0.011
+        self._3d_pitch = max(-0.55, min(0.55, pitch0 + (ev.y - y0) * 0.005))
+        self._3d_hq = True
+
+    def _3d_release(self, _ev=None):
+        self._3d_drag = None
+        self._3d_hq = True
+        # 松手后补一张高质量静帧（和 Zwift 车库一样是静态陈列，不再自动转）
+        self.after(60, self._3d_resume)
+
+    def _3d_resume(self):
+        if not self._3d_drag and self._3d_scene:
+            self._3d_hq = True
+
+    def _pv_geom(self):
+        try:
+            w = int(self.pv_canvas.cget("width"))
+            h = int(self.pv_canvas.cget("height"))
+        except Exception:
+            w, h = PV_W, PV_H
+        return w, h
+
+    def _3d_paint(self):
+        """把当前 3D 帧、选中轮圈与角标画到预览区。"""
+        cv = self.pv_canvas
+        w, h = self._pv_geom()
+        cv.delete("all")
+        rrect(cv, 1, 1, w - 1, h - 1, 10, fill=_pv_bg(), outline=LINE)
+        if self._3d_photo is not None:
+            cv.create_image(w // 2, h // 2 - 4, image=self._3d_photo)
+            self._paint_rings()
+        self._3d_hud()
+        if not self._3d_scene:
+            cv.create_text(w // 2, h // 2, text=self._3d_note or "3D 网格解析中…",
+                           fill="#8d97a1", font=(FONT_UI, 9),
+                           justify="center")
+
+    def _paint_rings(self):
+        """选中轮组时：像 Zwift 那样在两只轮子外侧描一圈高亮（纯 UI 叠加，不动模型）。"""
+        cv = self.pv_canvas
+        if self.cat != "wheel" or not self._3d_rings:
+            return
+        w, h = self._pv_geom()
+        iw, ih = self._3d_img_size
+        ix = (w // 2 - 4) - iw / 2.0
+        iy = (h // 2 - 4) - ih / 2.0
+        for r in self._3d_rings:
+            if r.get("rx", 0) < 6 or r.get("ry", 0) < 6:
+                continue
+            cx, cy = ix + r["cx"], iy + r["cy"]
+            rx, ry = r["rx"] + 2, r["ry"] + 2
+            cv.create_oval(cx - rx, cy - ry, cx + rx, cy + ry,
+                           outline=RING, width=2, tags="ring")
+            cv.create_oval(cx - rx + 4, cy - ry + 4, cx + rx - 4, cy + ry - 4,
+                           outline=RING_SOFT, width=1, tags="ring")
+
+    def _3d_hud(self):
+        """3D 角标与操作提示：中性胶囊角标，橙只留给装备本身。"""
+        cv = self.pv_canvas
+        w, h = self._pv_geom()
+        cv.delete("hud")
+        rrect(cv, 12, 12, 46, 31, 9, fill=PANEL3, outline=LINE, tags="hud")
+        cv.create_text(29, 21.5, text="3D", fill=SUB,
+                       font=(FONT_NUM, 8), tags="hud")
+        cv.create_text(w - 14, h - 12, text="拖动旋转", anchor="e",
+                       fill=DIM, font=(FONT_UI, 8), tags="hud")
 
     def _sync_preview(self):
         cat = self.cat
         cur = self.selected_item
+        # 有客户端网格的装备直接走 3D 实时渲染
+        self._3d_prepare()
+        if self._3d_key is not None:
+            self._3d_paint()
+            self._pv_fill_text()
+            return
         # 预览大图
+        w, h = self._pv_geom()
         self.pv_canvas.delete("all")
-        rrect(self.pv_canvas, 1, 1, 287, 245, 8, fill=TILE, outline=LINE)
+        rrect(self.pv_canvas, 1, 1, w - 1, h - 1, 10, fill=_pv_bg(), outline=LINE)
         ph = None
         if cur and cur.get("img"):
             key = cur["img"]
@@ -419,7 +735,7 @@ class GarageWindow(tk.Toplevel):
                 try:
                     from PIL import ImageTk
                     im = self._hero_pil[key].copy()
-                    im.thumbnail((272, 214))
+                    im.thumbnail((int(w * 0.90), int(h * 0.80)))
                     ph = ImageTk.PhotoImage(im)
                     self._hero[key] = ph
                 except Exception:
@@ -443,16 +759,22 @@ class GarageWindow(tk.Toplevel):
                 threading.Thread(target=work, daemon=True).start()
                 self._pump()
             if ph is not None:
-                self.pv_canvas.create_image(144, 124, image=ph)
+                self.pv_canvas.create_image(w // 2, h // 2 - 4, image=ph)
                 self._pv_photo = ph
         if ph is None:
             icon = self._icons.get(next((c[3] for c in CATS if c[0] == cat), ""))
             if icon is not None:
-                self.pv_canvas.create_image(144, 108, image=icon)
-            self.pv_canvas.create_text(144, 196, text="该装备在客户端没有缩略图\n游戏内为 3D 实时渲染",
-                                       fill="#7a848f", font=("Segoe UI", 8),
+                self.pv_canvas.create_image(w // 2, h // 2 - 18, image=icon)
+            self.pv_canvas.create_text(w // 2, h // 2 + 46,
+                                       text="该装备在客户端没有缩略图\n游戏内为 3D 实时渲染",
+                                       fill="#7a848f", font=(FONT_UI, 8),
                                        justify="center")
         # 名称
+        self._pv_fill_text()
+
+    def _pv_fill_text(self):
+        cat = self.cat
+        cur = self.selected_item
         if cur:
             self.pv_name.configure(text=cur["name"])
             bits = []
@@ -491,7 +813,7 @@ class GarageWindow(tk.Toplevel):
         bar.pack(side="left", fill="y")
         ic = tk.Label(f, bg=PANEL, width=26, height=26)
         ic.pack(side="left", padx=(10, 8))
-        tx = tk.Label(f, text=label, bg=PANEL, fg=SUB, font=("Segoe UI", 10))
+        tx = tk.Label(f, text=label, bg=PANEL, fg=SUB, font=(FONT_UI, 10))
         tx.pack(side="left")
         for w in (f, ic, tx, bar):
             w.bind("<Button-1>", lambda e, k=key: self._select_cat(k))
@@ -675,6 +997,31 @@ class GarageWindow(tk.Toplevel):
                 if im is not None:
                     self._hero_pil[k] = im
                 continue
+            if key.startswith("s3d:"):
+                k = key[4:]
+                self._3d_scene_cache[k] = im
+                if k == self._3d_key:
+                    self._3d_scene = im
+                    self._3d_photo = None
+                    self._3d_note = "" if im else "该装备没有可用网格"
+                    if im:
+                        self._3d_kick()
+                    else:
+                        self._3d_paint()
+                continue
+            if key == "s3di:":
+                self._3d_busy = False
+                im, rgs = (im if isinstance(im, tuple) else (im, []))
+                self._3d_rings = rgs or []
+                if im is not None:
+                    try:
+                        from PIL import ImageTk
+                        self._3d_photo = ImageTk.PhotoImage(im)
+                        if self.pv_canvas.winfo_exists():
+                            self._3d_paint()
+                    except Exception:
+                        pass
+                continue
             self._loading.discard(key)
             if im is not None:
                 self._pil[key] = im
@@ -819,4 +1166,8 @@ class GarageWindow(tk.Toplevel):
         self.profile_path = path
         self._toast("已写入 %s · %d 项装备 · %d 字节（原档已备份 .bak）" % (
             os.path.basename(path), len(gear), n))
+
+
+
+
 

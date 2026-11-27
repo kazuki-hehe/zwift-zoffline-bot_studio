@@ -145,3 +145,311 @@ Traceback (most recent call last):
     ^^^^^^^^^
 AttributeError: 'GarageWindow' object has no attribute 'hint'
 
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 268, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 765, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 809, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 608, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 482, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 268, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 765, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 809, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 608, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 482, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 274, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 765, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 809, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 608, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 482, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 282, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 282, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 282, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 282, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 282, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 276, in _first_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 282, in _second_paint
+    self._select_cat(self.cat)
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 775, in _select_cat
+    self._refresh_grid()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 819, in _refresh_grid
+    self._sync_preview()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 618, in _sync_preview
+    self._3d_prepare()
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 490, in _3d_prepare
+    self._3d_swing = cat == "wheel"
+                     ^^^
+UnboundLocalError: cannot access local variable 'cat' where it is not associated with a value
+

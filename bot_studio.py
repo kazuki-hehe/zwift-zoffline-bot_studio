@@ -40,24 +40,37 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import tkinter.font as tkfont
 
-APP_TITLE = "BOT STUDIO · 浅墨殇影 · Zoffline 机器人编辑器"
+APP_VERSION = "1.7"
+APP_TITLE = "BOT STUDIO · 浅墨殇影 · Zoffline 机器人编辑器 %s" % APP_VERSION
 
 # --------------------------------------------------------------- 配色 ----
-BG = "#080b0f"
-BG2 = "#0d1218"
-PANEL = "#11161d"
-PANEL2 = "#181f27"
-PANEL3 = "#202932"
-LINE = "#2b3641"
-FG = "#f4f7fa"
-SUB = "#8d9bab"
-DIM = "#5d6b7a"
+# 默认值 = 深色 ink 阶（与 studio_theme.DARK 一致，启动时按主题覆盖）
+BG = "#07080d"
+BG2 = "#0b0d14"
+PANEL = "#11141c"
+PANEL2 = "#161a24"
+PANEL3 = "#1a1e28"
+LINE = "#232838"
+FG = "#eef0f5"
+SUB = "#a3a9b8"
+DIM = "#7a8296"
 ORANGE = "#fc4c02"
-ORANGE2 = "#ff8a3d"
-CYAN = "#24a9ff"
-GREEN = "#3fd07f"
-YELLOW = "#ffc94d"
-RED = "#ff5a5f"
+ORANGE2 = "#ff7a3d"
+CYAN = "#68a8e0"
+BLUE = "#68a8e0"
+GREEN = "#4cc38a"
+YELLOW = "#e0b341"
+RED = "#e5484d"
+
+# 4px 网格（布局只用这些步长，凑不齐时用 2px 微调）
+S1, S2, S3, S4, S5, S6, S8 = 4, 8, 12, 16, 20, 24, 32
+
+# 控件高度：紧凑 24 / 常规 28 / 主操作 32
+H_SM, H_MD, H_LG = 24, 28, 32
+
+# Zwift 功率区间配色（Z1 灰 → Z6 红），图例里的功率标用它
+ZWIFT_POWER_ZONES = ("#9aa2a9", "#3b8fd8", "#43b649", "#f2c200",
+                     "#f28c00", "#e5322d")
 
 # 署名徽章（参考图：浅桃底 + 橙色粗字），两种主题都保持这个样子
 SIG_BG = "#ffe9df"
@@ -65,8 +78,8 @@ SIG_LINE = "#f7c9b4"
 SIG_FG = "#f4510a"
 
 # 曲线画布（跟随主题）
-CHART_BG = "#0a0e13"
-CHART_GRID = "#1a222b"
+CHART_BG = "#0b0d14"
+CHART_GRID = "#1b1f2a"
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", SCRIPT_DIR), "BotStudio")
@@ -786,38 +799,68 @@ def blend(c1, c2, t):
     return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def round_pts(w, h, r, n=6):
+def round_pts(w, h, r, n=6, dy=0.0):
     r = max(1.0, min(r, w / 2.0, h / 2.0))
     pts = []
     for cx, cy, a0 in ((w - r, r, -90), (w - r, h - r, 0), (r, h - r, 90), (r, r, 180)):
         for k in range(n + 1):
             a = math.radians(a0 + 90.0 * k / n)
-            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a) + dy))
     return pts
 
 
+def _rgb(s):
+    s = str(s).lstrip("#")
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _lum(s):
+    try:
+        r, g, b = _rgb(s)
+        return 0.299 * r + 0.587 * g + 0.114 * b
+    except Exception:
+        return 255
+
+
+def _mix(a, b, t):
+    """两色按 t(0→a, 1→b) 混合，返回 #rrggbb。"""
+    try:
+        ra, ga, ba = _rgb(a)
+        rb, gb, bb = _rgb(b)
+        return "#%02x%02x%02x" % (int(ra * (1 - t) + rb * t),
+                                  int(ga * (1 - t) + gb * t),
+                                  int(ba * (1 - t) + bb * t))
+    except Exception:
+        return a
+
+
+def vsep(master, color=None):
+    """1px 竖向分隔线，用来给同排按钮分组。"""
+    return tk.Frame(master, width=1, bg=color or LINE)
+
+
 class RoundButton(tk.Canvas):
-    """圆角按钮，Zwift 风格（悬停变亮，可按 accent 高亮）。"""
 
     def __init__(self, master, text, command=None, width=None, height=28,
-                 fill=None, fg=None, font=None, radius=9, padx=15,
-                 accent=False, tip=None):
+                 fill=None, fg=None, font=None, radius=8, padx=14,
+                 accent=False, tip=None, kind=None):
         try:
             bg = master.cget("background")
         except Exception:
             bg = PANEL
         super().__init__(master, bg=bg, highlightthickness=0, bd=0,
                          height=height, width=width or 20)
-        fill = fill or PANEL3
-        fg = fg or FG
+        kind = kind or ("primary" if accent else "secondary")
+        if fill is not None and not accent:
+            kind = "secondary"
+        self._kind = kind
+        self._fill = fill
         self._font = font or ("Microsoft YaHei", 9)
         self._cmd = command
-        self._base = ORANGE if accent else fill
-        self._hover = blend(self._base, "#ffffff", 0.14)
-        self._fg = "#12161b" if accent else fg
         self._radius = radius
         self._text = text
         self._tip = tip
+        self._apply(kind)
         f = tkfont.Font(family=self._font[0], size=self._font[1],
                         weight=self._font[2] if len(self._font) > 2 else "normal")
         w = width or (f.measure(text) + padx * 2)
@@ -829,6 +872,37 @@ class RoundButton(tk.Canvas):
         self.bind("<Leave>", lambda e: self._draw(self._base))
         self.bind("<Button-1>", self._click)
         self.configure(cursor="hand2")
+
+    def _apply(self, kind):
+        bg = self.cget("background")
+        if kind == "primary":
+            self._base = ORANGE
+            self._fg = "#ffffff"
+            self._hover = blend(ORANGE, "#ffffff", 0.13)
+        elif kind == "ghost":
+            self._base = bg
+            self._fg = SUB
+            self._hover = PANEL2
+        elif kind == "danger":
+            self._base = bg
+            self._fg = RED
+            self._hover = blend(bg, RED, 0.12)
+        elif kind == "selected":
+            self._base = PANEL3
+            self._fg = ORANGE2
+            self._hover = PANEL3
+        else:
+            base = PANEL3 if self._fill is None else self._fill
+            self._base = base
+            self._fg = FG
+            self._hover = blend(base, "#ffffff" if _lum(base) < 110 else "#000000", 0.10)
+
+    def set_kind(self, kind):
+        if kind == self._kind:
+            return
+        self._kind = kind
+        self._apply(kind)
+        self._draw(self._base)
 
     def _draw(self, color):
         self.delete("all")
@@ -844,6 +918,53 @@ class RoundButton(tk.Canvas):
     def set_text(self, text):
         self._text = text
         self._draw(self._base)
+
+
+class PillSelect(RoundButton):
+    """胶囊下拉：外观与 RoundButton 一致，点开时弹 tk.Menu。"""
+
+    def __init__(self, master, var, values=("全部",), width=96, height=H_SM,
+                 on_change=None, font=None, radius=8):
+        self._var = var
+        self._values = list(values)
+        self._on_change = on_change
+        self._menu_font = font or ("Microsoft YaHei", 9)
+        super().__init__(master, self._label(var.get()), None, width=width,
+                         height=height, font=font, radius=radius, kind="secondary")
+        self._cmd = self._popup
+        self._menu = tk.Menu(self, tearoff=0, bg=PANEL2, fg=FG, bd=0, relief="flat",
+                             activebackground=ORANGE, activeforeground="#ffffff",
+                             font=self._menu_font)
+
+    @staticmethod
+    def _label(v):
+        return "%s   ▾" % v
+
+    def _popup(self):
+        self._menu.delete(0, "end")
+        for v in self._values:
+            self._menu.add_command(label="  %s  " % v,
+                                   command=lambda v=v: self._pick(v))
+        try:
+            self._menu.tk_popup(self.winfo_rootx(),
+                                self.winfo_rooty() + self._bh - 2)
+        finally:
+            self._menu.grab_release()
+
+    def _pick(self, v):
+        self._var.set(v)
+        self.set_text(self._label(v))
+        if self._on_change:
+            self._on_change(v)
+
+    def set_values(self, values):
+        self._values = list(values)
+
+    def config(self, **kw):
+        if "values" in kw:
+            self.set_values(kw.pop("values"))
+        if kw:
+            tk.Canvas.config(self, **kw)
 
 
 def draw_gradient(canvas, w, h, c1, c2, horizontal=False):
@@ -909,8 +1030,14 @@ class BotChart(tk.Canvas):
             return
         x0, y0, x1, y1, ye = plot
         if not self.bot or not self.bot.states:
-            self.create_text((x0 + x1) / 2, (y0 + y1) / 2, text="选择左侧机器人查看曲线",
-                             fill=DIM, font=self.app.f_ui(11))
+            cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            App._zone_strip(self, cx - 46, cy - 44, 92, 4)
+            self.create_text(cx, cy - 18, text="在这一侧选一个机器人",
+                             fill=FG, font=self.app.f_ui(12, True))
+            self.create_text(cx, cy + 6, text="左侧列表按「世界号 · 记录时间」排序，点任意一行即可看曲线",
+                             fill=DIM, font=self.app.f_ui(9))
+            self.create_text(cx, cy + 26, text="拖拽框选区间 → 在下方页签里缩放 / 平滑 / 重采样",
+                             fill=DIM, font=self.app.f_ui(9))
             return
         st = self.bot.states
         times = self.bot.times or elapsed_times(st)[0]
@@ -929,19 +1056,19 @@ class BotChart(tk.Canvas):
         def tyc(c):
             return y1 - (c - cmin) / float(cmax - cmin) * (y1 - ye) * 0.86 - 3
 
-        # 网格
+        # 网格：中性发丝线，刻度走弱文字色，颜色留给数据本身
         for i in range(5):
             yy = y0 + (ye - y0) * i / 4.0
             self.create_line(x0, yy, x1, yy, fill=CHART_GRID)
-            self.create_text(x0 - 7, yy, text="%d" % round(pmax * (1 - i / 4.0)),
-                             fill=ORANGE2, anchor="e", font=self.app.f_num(8))
-            self.create_text(x1 + 7, yy, text="%.1f" % (smax * (1 - i / 4.0)),
-                             fill=CYAN, anchor="w", font=self.app.f_num(8))
-        self.create_text(x0 - 7, y0 - 11, text="W", fill=ORANGE2, anchor="e",
+            self.create_text(x0 - 8, yy, text="%d" % round(pmax * (1 - i / 4.0)),
+                             fill=DIM, anchor="e", font=self.app.f_num(8))
+            self.create_text(x1 + 8, yy, text="%.1f" % (smax * (1 - i / 4.0)),
+                             fill=DIM, anchor="w", font=self.app.f_num(8))
+        self.create_text(x0 - 8, y0 - 12, text="W", fill=SUB, anchor="e",
                          font=self.app.f_num(8, True))
-        self.create_text(x1 + 7, y0 - 11, text="km/h", fill=CYAN, anchor="w",
+        self.create_text(x1 + 8, y0 - 12, text="km/h", fill=SUB, anchor="w",
                          font=self.app.f_num(8, True))
-        self.create_text(x0 - 7, ye + 4, text="m", fill=GREEN, anchor="e",
+        self.create_text(x0 - 8, ye + 6, text="m", fill=SUB, anchor="e",
                          font=self.app.f_num(8, True))
         self.create_line(x0, ye, x1, ye, fill=LINE)
 
@@ -951,63 +1078,55 @@ class BotChart(tk.Canvas):
         if idxs[-1] != n - 1:
             idxs.append(n - 1)
 
-        # 海拔剖面
+        # 海拔剖面：中性表面阶，不当第二条彩色曲线
         elev = []
         for i in idxs:
             elev += [tx(times[i]), tyc(st[i]["climbing"])]
-        self.create_polygon([x0, y1] + elev + [x1, y1], fill=blend(GREEN, BG, 0.82), outline="")
-        self.create_line(elev, fill=blend(GREEN, "#ffffff", 0.25), width=1)
+        self.create_polygon([x0, y1] + elev + [x1, y1],
+                            fill=blend(PANEL2, BG, 0.35), outline="")
+        self.create_line(elev, fill=blend(SUB, BG, 0.55), width=1)
 
-        # 功率面积（渐变分层，模拟 Zwift 的功率色块）
+        # 功率：一层很淡的中性面积 + 单根橙色主线（不再做橙色渐变光晕）
         top = []
         for i in idxs:
             top += [tx(times[i]), typ(st[i]["power"] or 0)]
-        self.create_polygon([x0, ye] + top + [x1, ye], fill=blend(ORANGE, BG, 0.86), outline="")
-        band = ye - (ye - y0) * 0.94
-        for k, frac in enumerate((0.35, 0.6, 0.85)):
-            mid = []
-            for i in idxs:
-                hp = typ(st[i]["power"] or 0)
-                mid += [tx(times[i]), band + (hp - band) * frac]
-            self.create_polygon([x0, ye] + mid + [x1, ye],
-                                fill=blend(ORANGE, BG, 0.74 - k * 0.12), outline="")
+        self.create_polygon([x0, ye] + top + [x1, ye],
+                            fill=blend(PANEL2, BG, 0.55), outline="")
 
-        # 速度线
+        # 速度线：细冷蓝，压在功率线上方
         sp = []
         for i in idxs:
             sp += [tx(times[i]), tys(st[i]["speed"] / 1e6)]
-        self.create_line(sp, fill=blend(CYAN, BG, 0.55), width=5)
-        self.create_line(sp, fill=CYAN, width=2)
+        self.create_line(sp, fill=CYAN, width=1)
 
-        # 功率线（带光晕）
+        # 功率线：一根主线，赤橙，2px
         pw = []
         for i in idxs:
             pw += [tx(times[i]), typ(st[i]["power"] or 0)]
-        self.create_line(pw, fill=BGO, width=6)
-        self.create_line(pw, fill=ORANGE2, width=2)
+        self.create_line(pw, fill=ORANGE, width=2)
 
         # 时间刻度
         for i in range(6):
             tt = tmax * i / 5.0
             xx = tx(tt)
-            self.create_line(xx, y1, xx, y1 + 5, fill=LINE)
-            self.create_text(xx, y1 + 8, text=fmt_dur(tt), fill=SUB,
+            self.create_line(xx, y1, xx, y1 + 4, fill=LINE)
+            self.create_text(xx, y1 + 8, text=fmt_dur(tt), fill=DIM,
                              anchor="n", font=self.app.f_num(8))
 
         # 图例
         self._legend(x0 + 4, y0 - 13)
 
-        # 选区
+        # 选区：极淡底 + 橙色发丝边（选中是唯一允许用橙的地方）
         if self.sel:
             a, b = tx(min(self.sel)), tx(max(self.sel))
-            self.create_rectangle(a, y0, b, y1, outline=ORANGE, dash=(4, 3),
-                                  fill=blend(ORANGE, BG, 0.85))
+            self.create_rectangle(a, y0, b, y1, outline=ORANGE, width=1,
+                                  fill=blend(ORANGE, BG, 0.92))
 
         # 悬停
         if self.hover_i is not None and 0 <= self.hover_i < n:
             i = self.hover_i
             x = tx(times[i])
-            self.create_line(x, y0, x, y1, fill=blend(FG, BG, 0.55))
+            self.create_line(x, y0, x, y1, fill=blend(FG, BG, 0.45))
             text = "%s   %d W   %.1f km/h   %d m" % (
                 fmt_dur(times[i]), st[i]["power"], st[i]["speed"] / 1e6, st[i]["climbing"])
             tw = len(text) * 6.4 + 16
@@ -1019,11 +1138,17 @@ class BotChart(tk.Canvas):
                              font=self.app.f_num(9))
 
     def _legend(self, x, y):
-        for label, color in (("功率 W", ORANGE), ("速度 km/h", CYAN), ("海拔 m", GREEN)):
-            self.create_oval(x, y - 3, x + 6, y + 3, fill=color, outline="")
-            self.create_text(x + 10, y, text=label, fill=SUB, anchor="w",
+        # 签名细节：功率标用 Zwift 区间色，其余两项走中性
+        self.app._zone_strip(self, x, y - 4, 36, 8)
+        x += 40
+        self.create_text(x, y, text="功率 W", fill=SUB, anchor="w",
+                         font=self.app.f_ui(8))
+        x += 52
+        for label, color in (("速度 km/h", CYAN), ("海拔 m", SUB)):
+            self.create_line(x, y, x + 7, y, fill=color, width=2)
+            self.create_text(x + 12, y, text=label, fill=SUB, anchor="w",
                              font=self.app.f_ui(8))
-            x += 14 + len(label) * 9
+            x += 74
 
     # 交互 ---------------------------------------------------------------
     def _time_at(self, px):
@@ -1200,17 +1325,28 @@ class App(tk.Tk):
             pass
 
     def _place_sash(self):
-        """上 58% 给曲线、下 42% 给标签页，避免表格只露几行。"""
+        """按当前页签分配上下高度：车手名单不需要曲线，就把曲线让出来。"""
         try:
             h = self._vpaned.winfo_height()
+            tab = 0
+            try:
+                tab = self.notebook.index(self.notebook.select())
+            except Exception:
+                tab = int(os.environ.get("BS_TAB", "0"))
+            ratio = {0: 0.52, 1: 0.45, 2: 0.36, 3: 0.50}.get(tab, 0.45)
             if h > 200:
-                self._vpaned.sash_place(0, 0, int(h * 0.52))
+                self._vpaned.sash_place(0, 0, int(h * ratio))
         except Exception:
             pass
         try:
-            self.notebook.select(int(os.environ.get("BS_TAB", "0")))
+            if not getattr(self, "_tab_restored", False):
+                self.notebook.select(int(os.environ.get("BS_TAB", "0")))
+                self._tab_restored = True
         except Exception:
             pass
+
+    def _on_tab_changed(self, _e=None):
+        self._place_sash()
 
     # 字体 ---------------------------------------------------------------
     def _pick_fonts(self):
@@ -1232,28 +1368,36 @@ class App(tk.Tk):
             st.theme_use("clam")
         except Exception:
             pass
-        st.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(6, 4, 6, 0))
-        st.configure("TNotebook.Tab", background=PANEL, foreground=SUB,
-                     padding=[16, 6], borderwidth=0, font=self.f_ui(9), focuswidth=0)
+        st.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0),
+                    lightcolor=BG, darkcolor=BG)
+        st.configure("TNotebook.Tab", background=BG, foreground=SUB,
+                     padding=[14, 7], borderwidth=0, font=self.f_ui(9), focuswidth=0)
         st.map("TNotebook.Tab",
-               background=[("selected", PANEL2)],
-               foreground=[("selected", ORANGE2)])
-        st.configure("Treeview", background=BG2, fieldbackground=BG2, foreground=FG,
-                     rowheight=23, borderwidth=0, font=self.f_ui(9))
-        st.configure("Treeview.Heading", background=PANEL2, foreground=SUB,
-                     relief="flat", font=self.f_ui(8, True))
-        st.map("Treeview.Heading", background=[("active", PANEL3)])
-        st.map("Treeview", background=[("selected", blend(ORANGE, BG, 0.72))],
-               foreground=[("selected", "#ffffff")])
-        st.configure("Vertical.TScrollbar", background=PANEL3, troughcolor=BG2,
-                     borderwidth=0, arrowcolor=SUB, width=11)
+               background=[("selected", PANEL)],
+               foreground=[("selected", FG)])
+        st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
+                     rowheight=26, borderwidth=0, font=self.f_ui(9))
+        st.configure("Treeview.Heading", background=PANEL, foreground=DIM,
+                     relief="flat", font=self.f_ui(8), borderwidth=0)
+        st.map("Treeview.Heading", background=[("active", PANEL2)])
+        st.map("Treeview", background=[("selected", PANEL3)],
+               foreground=[("selected", FG)])
+        st.configure("Vertical.TScrollbar", background=PANEL2, troughcolor=BG2,
+                     bordercolor=BG2, darkcolor=PANEL2, lightcolor=PANEL2,
+                     arrowcolor=SUB, arrowsize=9, width=9, borderwidth=0,
+                     relief="flat", gripcount=0)
+        st.configure("Horizontal.TScrollbar", background=PANEL2, troughcolor=BG2,
+                     bordercolor=BG2, darkcolor=PANEL2, lightcolor=PANEL2,
+                     arrowcolor=SUB, arrowsize=9, borderwidth=0,
+                     relief="flat", gripcount=0)
         st.configure("TCombobox", fieldbackground=PANEL3, background=PANEL3,
-                     foreground=FG, arrowcolor=ORANGE2, borderwidth=1, padding=3)
+                     foreground=FG, arrowcolor=SUB, borderwidth=1, padding=3,
+                     font=self.f_ui(9))
         st.map("TCombobox",
                fieldbackground=[("readonly", PANEL3), ("disabled", PANEL3)],
                background=[("readonly", PANEL3), ("active", PANEL2)],
                foreground=[("readonly", FG)],
-               arrowcolor=[("readonly", ORANGE2)])
+               arrowcolor=[("readonly", SUB)])
         self.option_add("*TCombobox*Listbox*Background", PANEL3)
         self.option_add("*TCombobox*Listbox*Foreground", FG)
 
@@ -1262,9 +1406,18 @@ class App(tk.Tk):
         f = tk.Frame(master, bg=PANEL, highlightbackground=LINE, highlightthickness=1, bd=0)
         return f
 
-    def btn(self, master, text, cmd, accent=False, width=None, height=27, fill=None):
+    def btn(self, master, text, cmd, accent=False, width=None, height=H_MD, fill=None, kind=None):
         return RoundButton(master, text, cmd, width=width, height=height,
-                           fill=fill or PANEL3, accent=accent, font=self.f_ui(9))
+                           fill=fill, accent=accent, font=self.f_ui(9), kind=kind)
+
+
+    @staticmethod
+    def _zone_strip(cv, x, y, w, h=3):
+        zones = ZWIFT_POWER_ZONES
+        seg = w / float(len(zones))
+        for i, c in enumerate(zones):
+            cv.create_rectangle(x + i * seg, y, x + (i + 1) * seg, y + h,
+                                fill=c, outline="")
 
     def label(self, master, text, color=None, size=9, bold=False, bg=None):
         return tk.Label(master, text=text, font=self.f_ui(size, bold),
@@ -1281,69 +1434,133 @@ class App(tk.Tk):
 
     # 顶栏 ---------------------------------------------------------------
     def _build_header(self):
-        strip = tk.Canvas(self, height=4, bg=BG, highlightthickness=0)
-        strip.pack(side="top", fill="x")
-
-        def paint(_e=None):
-            strip.delete("all")
-            draw_gradient(strip, strip.winfo_width(), 4, ORANGE, "#ffb066", horizontal=True)
-        strip.bind("<Configure>", paint)
-
-        bar = tk.Frame(self, bg=BG2, height=64)
+        bar = tk.Frame(self, bg=BG2, height=60)
         bar.pack(side="top", fill="x")
         bar.pack_propagate(False)
 
-        logo = tk.Canvas(bar, width=38, height=38, bg=BG2, highlightthickness=0)
-        logo.pack(side="left", padx=(16, 10), pady=13)
-        logo.create_polygon(round_pts(38, 38, 10), fill=ORANGE, outline="")
-        logo.create_text(19, 19, text="Z", fill="#12161b", font=(self.FONT, 19, "bold"))
+        logo = tk.Canvas(bar, width=34, height=34, bg=BG2, highlightthickness=0)
+        logo.pack(side="left", padx=(16, 12), pady=13)
+        logo.create_polygon(round_pts(34, 34, 8), fill=ORANGE, outline="")
+        logo.create_text(17, 17, text="Z", fill="#12161b", font=(self.FONT, 17, "bold"))
 
         titles = tk.Frame(bar, bg=BG2)
         titles.pack(side="left", pady=(11, 0))
         trow = tk.Frame(titles, bg=BG2)
         trow.pack(anchor="w")
-        self.label(trow, "BOT STUDIO", FG, 16, True).pack(side="left")
+        self.label(trow, "BOT STUDIO", FG, 17, True).pack(side="left")
+        # 版本号：安静的小字，不做成徽章
+        self.label(trow, "v%s" % APP_VERSION, DIM, 8).pack(side="left", padx=(8, 0))
         self._build_signature(trow)
-        self.label(titles, "ZOFFLINE · GHOST EDITOR", DIM, 8).pack(anchor="w")
+        srow = tk.Frame(titles, bg=BG2)
+        srow.pack(anchor="w", pady=(2, 0))
+        self.label(srow, "ZOFFLINE · GHOST EDITOR", DIM, 8).pack(side="left")
+        zs = tk.Canvas(srow, width=54, height=3, bg=BG2, highlightthickness=0)
+        zs.pack(side="left", padx=(10, 0), pady=(2, 0))
+        self._zone_strip(zs, 0, 0, 54, 3)
 
         tools = tk.Frame(bar, bg=BG2)
-        tools.pack(side="left", padx=26, pady=17)
-        self.btn(tools, "选择目录", self.choose_storage).pack(side="left", padx=3)
-        self.btn(tools, "重新扫描 F5", self.scan).pack(side="left", padx=3)
-        self.btn(tools, "保存当前", self.save_current, accent=True).pack(side="left", padx=3)
-        self.btn(tools, "保存全部", self.save_all).pack(side="left", padx=3)
-        self._theme_btn = self.btn(tools, self._theme_text(), self.cycle_theme)
-        self._theme_btn.pack(side="left", padx=(12, 3))
+        tools.pack(side="left", padx=24, pady=14)
+        self.btn(tools, "选择目录", self.choose_storage, height=H_LG, kind="ghost").pack(side="left")
+        self.btn(tools, "重新扫描", self.scan, height=H_LG).pack(side="left", padx=(4, 0))
+        self.btn(tools, "保存当前", self.save_current, accent=True,
+                 height=H_LG).pack(side="left", padx=(8, 0))
+        self.btn(tools, "保存全部", self.save_all, height=H_LG).pack(side="left", padx=(4, 0))
+        self._theme_btn = self.btn(tools, self._theme_text(), self.cycle_theme,
+                                   height=H_LG, kind="ghost")
+        self._theme_btn.pack(side="left", padx=(12, 0))
 
         info = tk.Frame(bar, bg=BG2)
-        info.pack(side="right", padx=16, pady=10)
-        self.count_chip = tk.Canvas(info, width=104, height=42, bg=BG2, highlightthickness=0)
+        info.pack(side="right", padx=(0, 16), pady=10)
+        self.count_chip = tk.Canvas(info, width=96, height=40, bg=BG2, highlightthickness=0)
         self.count_chip.pack(side="right")
 
         self.path_label = tk.Label(bar, text=self.storage or "未找到 storage",
-                                   bg=BG2, fg=SUB, font=self.f_num(9), anchor="e",
-                                   justify="right", wraplength=520)
-        self.path_label.pack(side="right", padx=(0, 6))
+                                   bg=BG2, fg=DIM, font=self.f_num(8), anchor="e",
+                                   justify="right", wraplength=460)
+        self.path_label.pack(side="right", padx=(0, 8))
+
+        tk.Frame(self, bg=LINE, height=1).pack(side="top", fill="x")
 
     # ---------------- 署名徽章 / 主题 ----------------
+    SIG_FS = 9
+
+    def _sig_font(self):
+        """徽章文字用中文字体（主字体 Bahnschrift 没有汉字，回退字重会让字压到边）。"""
+        fams = set(tkfont.families(self))
+        fam = ("Microsoft YaHei UI" if "Microsoft YaHei UI" in fams else
+               "Microsoft YaHei" if "Microsoft YaHei" in fams else "Segoe UI")
+        f = tkfont.Font(self, family=fam, size=self.SIG_FS, weight="bold")
+        tw = f.measure("浅墨殇影")
+        ls = f.metrics("linespace")
+        return fam, tw, ls
+
     def _build_signature(self, parent):
         """「浅墨殇影」= 参考图那种浅桃底 + 橙色粗字的圆角小徽章。"""
-        c = tk.Canvas(parent, width=92, height=28, bg=BG2, highlightthickness=0)
-        c.pack(side="left", padx=(10, 0), pady=(1, 0))
+        _fam, tw, ls = self._sig_font()
+        self.SIG_W = max(tw + 26, 64)
+        self.SIG_H = ls + 8
+        c = tk.Canvas(parent, width=self.SIG_W, height=self.SIG_H, bg=BG2,
+                      highlightthickness=0)
+        c.pack(side="left", padx=(9, 0), pady=(1, 0))
         self.sig_canvas = c
         self._paint_signature()
 
-    def _paint_signature(self):
+    def _paint_signature(self, flat=False):
+        """用 PIL 画圆角小牌再贴到 canvas：Tk 多边形圆角在高 DPI 下会变成斜切角。"""
+        c = self.sig_canvas
+        W, H = self.SIG_W, self.SIG_H
+        R = min(7.0, H / 2 - 2)
+        dark = _lum(BG2) < 120
+        c.configure(bg=BG2)
+        c.delete("all")
         try:
-            c = self.sig_canvas
-            c.configure(bg=BG2)
-            c.delete("all")
-            c.create_polygon(round_pts(92, 28, 8), smooth=True,
-                             fill=SIG_BG, outline=SIG_LINE, width=1)
-            c.create_text(46, 14, text="浅墨殇影", fill=SIG_FG,
-                          font=(self.FONT, 11, "bold"))
+            from PIL import Image, ImageDraw, ImageFont, ImageTk
+            s = 2
+            pl = Image.new("RGB", (W * s, H * s), _rgb(BG2))
+            d = ImageDraw.Draw(pl)
+            rr = int(R * s)
+            if dark:
+                # 暗色：深墨底 + 浅桃橙字，先叠一层暗投影让牌子浮起来
+                d.rounded_rectangle([0, int(2.2 * s), W * s - 1, H * s - 1 + int(1.4 * s)],
+                                    radius=rr, fill=_rgb(_mix(BG2, "#000000", 0.5)))
+            d.rounded_rectangle([0, 0, W * s - 1, H * s - 1],
+                                radius=rr, fill=_rgb(SIG_BG),
+                                outline=_rgb(SIG_LINE), width=int(1.1 * s))
+            # 文字：微软雅黑粗体，按牌面留白自动定字号
+            txt = "浅墨殇影"
+            path = None
+            for p in (r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\msyh.ttc"):
+                if os.path.exists(p):
+                    path = p
+                    break
+            fs = max(8, int(H * s * 0.42))
+            if path:
+                f = ImageFont.truetype(path, fs)
+                bx0, by0, bx1, by1 = d.textbbox((0, 0), txt, font=f)
+                tw, th = bx1 - bx0, by1 - by0
+                lim = (W - 2 * (R + 2)) * s
+                while tw > lim and fs > 6:
+                    fs -= 1
+                    f = ImageFont.truetype(path, fs)
+                    bx0, by0, bx1, by1 = d.textbbox((0, 0), txt, font=f)
+                    tw, th = bx1 - bx0, by1 - by0
+                d.text(((W * s - tw) / 2 - bx0, (H * s - th) / 2 - by0 - 1.0 * s),
+                       txt, font=f, fill=_rgb(SIG_FG))
+            else:
+                d.text((W * s / 2, H * s / 2), txt, fill=_rgb(SIG_FG), anchor="mm")
+            img = pl.resize((W, H), Image.LANCZOS)
+            self._sig_photo = ImageTk.PhotoImage(img)
+            c.create_image(0, 0, image=self._sig_photo, anchor="nw")
         except Exception:
-            pass
+            # 兜底：PIL 不可用时退回 canvas 绘制
+            card = [(x + 0.75, y + 0.75) for x, y in round_pts(W - 1.5, H - 1.5, R)]
+            if dark:
+                c.create_polygon([(x, y + 1.4) for x, y in card],
+                                 fill=_mix(BG2, "#000000", 0.55), outline="")
+            c.create_polygon(card, fill=SIG_BG, outline=SIG_LINE, width=1)
+            fam, _tw, _ls = self._sig_font()
+            c.create_text(W / 2, H / 2, text="浅墨殇影", fill=SIG_FG,
+                          font=(fam, self.SIG_FS, "bold"), anchor="center")
 
     def _theme_text(self):
         return "主题：%s" % studio_theme.MODE_LABEL.get(self._theme_mode, "跟随系统")
@@ -1421,26 +1638,27 @@ class App(tk.Tk):
         self._theme_btn = getattr(self, "_theme_btn", None)
 
     def _paint_chip(self, n_bots, n_dirty=0):
+        """右上角计数：数字用主文字色，橙色只留给真正要强调的那一个地方。"""
         c = self.count_chip
         c.delete("all")
-        c.create_polygon(round_pts(104, 42, 10), fill=PANEL2, outline=LINE)
-        c.create_text(14, 14, text="%d" % n_bots, fill=ORANGE2, anchor="w",
-                      font=self.f_num(16, True))
-        c.create_text(14, 30, text="个机器人", fill=SUB, anchor="w", font=self.f_ui(8))
+        c.create_text(94, 10, text="%d" % n_bots, fill=FG, anchor="e",
+                      font=self.f_num(17, True))
+        c.create_text(94, 28, text="个机器人", fill=DIM, anchor="e", font=self.f_ui(8))
         if n_dirty:
-            c.create_text(88, 14, text="●", fill=YELLOW, anchor="e", font=self.f_ui(9))
-            c.create_text(88, 30, text="%d 改" % n_dirty, fill=YELLOW, anchor="e",
+            c.create_oval(30, 30, 36, 36, fill=YELLOW, outline="")
+            c.create_text(24, 28, text="%d 处未保存" % n_dirty, fill=YELLOW, anchor="e",
                           font=self.f_ui(8))
 
     def _build_status(self):
-        s = tk.Frame(self, bg=BG2, height=26)
+        s = tk.Frame(self, bg=BG2, height=28)
         s.pack(side="bottom", fill="x")
         s.pack_propagate(False)
+        tk.Frame(s, bg=LINE, height=1).pack(side="top", fill="x")
         self.status = tk.Label(s, text="就绪", bg=BG2, fg=SUB, anchor="w",
-                               font=self.f_ui(9), padx=14)
+                               font=self.f_ui(9), padx=16)
         self.status.pack(side="left", fill="both", expand=True)
-        self.hint = tk.Label(s, text="F5 重扫 · Ctrl+S 保存 · 曲线拖拽框选", bg=BG2, fg=DIM,
-                             font=self.f_ui(8), padx=14)
+        self.hint = tk.Label(s, text="F5 重扫    Ctrl+S 保存    曲线拖拽框选    v%s" % APP_VERSION,
+                             bg=BG2, fg=DIM, font=self.f_num(8), padx=16)
         self.hint.pack(side="right")
 
     def set_status(self, text):
@@ -1449,13 +1667,13 @@ class App(tk.Tk):
 
     # 主体 ---------------------------------------------------------------
     def _build_body(self):
-        pw = tk.PanedWindow(self, orient="horizontal", bg=BG, sashwidth=6,
+        pw = tk.PanedWindow(self, orient="horizontal", bg=BG, sashwidth=10,
                             bd=0, sashrelief="flat")
-        pw.pack(fill="both", expand=True, padx=8, pady=8)
+        pw.pack(fill="both", expand=True, padx=16, pady=(12, 12))
         self._paned = pw
 
         left = self.card(pw)
-        pw.add(left, minsize=400, width=556)
+        pw.add(left, minsize=470, width=548)
         self._build_left(left)
 
         right = tk.Frame(pw, bg=BG)
@@ -1463,50 +1681,53 @@ class App(tk.Tk):
         self._build_right(right)
 
     def _build_left(self, parent):
-        head = tk.Frame(parent, bg=PANEL)
-        head.pack(fill="x", padx=12, pady=(12, 6))
-        self.label(head, "机器人列表", FG, 11, True).pack(side="left")
-        self.list_count = self.label(head, "", SUB, 9)
-        self.list_count.pack(side="left", padx=8)
-        self.btn(head, "只看已改", self.show_dirty, height=24).pack(side="right")
+        head = tk.Frame(parent, bg=PANEL, height=36)
+        head.pack(fill="x", padx=16, pady=(12, 8))
+        head.pack_propagate(False)
+        self.label(head, "机器人", FG, 11, True).pack(side="left", pady=(6, 0))
+        self.list_count = self.label(head, "", DIM, 8)
+        self.list_count.pack(side="left", padx=(8, 0), pady=(8, 0))
+        self.btn(head, "只看已改", self.show_dirty, height=H_SM, kind="ghost").pack(side="right")
 
         fbar = tk.Frame(parent, bg=PANEL)
-        fbar.pack(fill="x", padx=12, pady=(0, 6))
+        fbar.pack(fill="x", padx=16, pady=(0, 8))
         self.filter_var = tk.StringVar()
-        box = tk.Frame(fbar, bg=PANEL3, highlightbackground=LINE, highlightthickness=1)
+        box = tk.Frame(fbar, bg=PANEL3, highlightbackground=LINE, highlightthickness=1,
+                       height=32)
         box.pack(side="left", fill="x", expand=True)
-        self.label(box, "⌕", DIM, 10, bg=PANEL3).pack(side="left", padx=(8, 4), pady=3)
+        box.pack_propagate(False)
+        self.label(box, "搜索", DIM, 8, bg=PANEL3).pack(side="left", padx=(10, 6))
         e = tk.Entry(box, textvariable=self.filter_var, bg=PANEL3, fg=FG,
                      insertbackground=ORANGE2, relief="flat", bd=0,
                      font=self.f_ui(9), highlightthickness=0)
-        e.pack(side="left", fill="x", expand=True, pady=4, padx=(0, 6))
+        e.pack(side="left", fill="both", expand=True, pady=6, padx=(0, 10))
         self.filter_var.trace_add("write", lambda *a: self.apply_filter())
         e.bind("<Escape>", lambda ev: self.filter_var.set(""))
 
         wbar = tk.Frame(parent, bg=PANEL)
-        wbar.pack(fill="x", padx=12, pady=(0, 8))
-        self.label(wbar, "世界", DIM, 8).pack(side="left")
+        wbar.pack(fill="x", padx=16, pady=(0, 12))
+        self.label(wbar, "世界", DIM, 8).pack(side="left", padx=(2, 6))
         self.world_var = tk.StringVar(value="全部")
-        self.world_cb = ttk.Combobox(wbar, textvariable=self.world_var, width=9,
-                                     state="readonly", values=["全部"], font=self.f_num(9))
-        self.world_cb.pack(side="left", padx=(4, 10))
-        self.world_cb.bind("<<ComboboxSelected>>", lambda e: self.apply_filter())
-        self.label(wbar, "路线", DIM, 8).pack(side="left")
+        self.world_cb = PillSelect(wbar, self.world_var, width=104, height=H_SM,
+                                   font=self.f_num(8),
+                                   on_change=lambda v: self.apply_filter())
+        self.world_cb.pack(side="left")
+        self.label(wbar, "路线", DIM, 8).pack(side="left", padx=(16, 6))
         self.route_var = tk.StringVar(value="全部")
-        self.route_cb = ttk.Combobox(wbar, textvariable=self.route_var, width=13,
-                                     state="readonly", values=["全部"], font=self.f_num(9))
-        self.route_cb.pack(side="left", padx=4)
-        self.route_cb.bind("<<ComboboxSelected>>", lambda e: self.apply_filter())
+        self.route_cb = PillSelect(wbar, self.route_var, width=140, height=H_SM,
+                                   font=self.f_num(8),
+                                   on_change=lambda v: self.apply_filter())
+        self.route_cb.pack(side="left")
 
         wrap = tk.Frame(parent, bg=PANEL)
-        wrap.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        wrap.pack(fill="both", expand=True, padx=16, pady=(0, 16))
         cols = ("name", "points", "dur", "avgp", "maxp", "kmh", "climb", "gaps")
         heads = ("文件", "点数", "时长", "均功率", "峰值", "均速", "爬升", "断档")
-        widths = (158, 46, 58, 54, 46, 50, 46, 40)
+        widths = (132, 44, 54, 52, 46, 48, 44, 40)
         self.tree = ttk.Treeview(wrap, columns=cols, show="headings", selectmode="extended")
         for c, h, w in zip(cols, heads, widths):
             self.tree.heading(c, text=h, command=lambda cc=c: self.sort_by(cc))
-            self.tree.column(c, width=w, anchor="w" if c == "name" else "center",
+            self.tree.column(c, width=w, anchor="w" if c == "name" else "e",
                              stretch=(c == "name"))
         vs = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=vs.set)
@@ -1517,199 +1738,276 @@ class App(tk.Tk):
         self.tree.bind("<<TreeviewSelect>>", self.on_tree_select)
 
     def _build_right(self, parent):
-        vp = tk.PanedWindow(parent, orient="vertical", bg=BG, sashwidth=6,
+        vp = tk.PanedWindow(parent, orient="vertical", bg=BG, sashwidth=10,
                             bd=0, sashrelief="flat")
         vp.pack(fill="both", expand=True)
         self._vpaned = vp
 
         chart_card = self.card(vp)
-        vp.add(chart_card, minsize=280, height=460)
-        head = tk.Frame(chart_card, bg=PANEL)
-        head.pack(fill="x", padx=12, pady=(10, 4))
+        vp.add(chart_card, minsize=320, height=480)
+        head = tk.Frame(chart_card, bg=PANEL, height=36)
+        head.pack(fill="x", padx=16, pady=(14, 2))
+        head.pack_propagate(False)
         self.chart_title = tk.Label(head, text="未选择机器人", bg=PANEL, fg=FG,
-                                    font=self.f_ui(11, True), anchor="w")
-        self.chart_title.pack(side="left")
+                                    font=self.f_num(11, True), anchor="w")
+        self.chart_title.pack(side="left", pady=(4, 0))
         self.sel_label = tk.Label(head, text="", bg=PANEL, fg=ORANGE2,
                                   font=self.f_ui(9), anchor="w")
-        self.sel_label.pack(side="left", padx=12)
-        self.btn(head, "清除选区", lambda: self.chart.clear_selection(), height=24).pack(side="right")
+        self.sel_label.pack(side="left", padx=12, pady=(6, 0))
+        self.btn(head, "清除选区", lambda: self.chart.clear_selection(),
+                 height=H_SM, kind="ghost").pack(side="right", pady=(2, 0))
         self.chart_stats = tk.Label(chart_card, text="", bg=PANEL, fg=SUB,
                                     font=self.f_num(9), anchor="w")
-        self.chart_stats.pack(fill="x", padx=12)
+        self.chart_stats.pack(fill="x", padx=16, pady=(0, 6))
 
         self.chart = BotChart(chart_card, self)
-        self.chart.pack(fill="both", expand=True, padx=10, pady=(6, 10))
+        self.chart.pack(fill="both", expand=True, padx=8, pady=(0, 12))
 
         nb = ttk.Notebook(vp)
-        vp.add(nb, minsize=260)
+        vp.add(nb, minsize=300)
         self.notebook = nb
         self._build_tab_edit(nb)
         self._build_tab_batch(nb)
         self._build_tab_riders(nb)
         self._build_tab_tools(nb)
+        nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
     def _tab(self, nb, title):
         f = tk.Frame(nb, bg=PANEL)
-        nb.add(f, text="   %s   " % title)
+        nb.add(f, text="  %s  " % title)
         return f
 
     # ---------------- 曲线编辑 ----------------
+    def _group(self, master, title):
+        """页签里的分组块：一条说明 + 一组控件，块内间距小于块间。"""
+        wrap = tk.Frame(master, bg=PANEL2, highlightbackground=LINE, highlightthickness=1)
+        self.label(wrap, title, DIM, 8, bg=PANEL2).pack(anchor="w", padx=12, pady=(8, 6))
+        body = tk.Frame(wrap, bg=PANEL2)
+        body.pack(fill="x", padx=12, pady=(0, 12))
+        return wrap, body
+
     def _build_tab_edit(self, nb):
         f = self._tab(nb, "曲线编辑")
-        top = tk.Frame(f, bg=PANEL)
-        top.pack(fill="x", padx=14, pady=(12, 6))
+        cols = tk.Frame(f, bg=PANEL)
+        cols.pack(fill="x", padx=16, pady=(12, 8))
+        cols.columnconfigure(0, weight=1)
+        cols.columnconfigure(1, weight=1)
 
-        self.f_power_scale = self._pair(top, "功率 ×", 6, "1.00", "应用",
-                                        self.apply_power_scale, padx=(0, 6))
-        self.f_target_p = self._pair(top, "目标均功率 W", 5, "", "应用", self.apply_target_power)
-        self.f_smooth = self._pair(top, "平滑窗口 点", 4, "5", "平滑", self.apply_smooth)
-        self.f_cap = self._pair(top, "功率上限 W", 5, "", "限幅", self.apply_cap)
+        gp, bp = self._group(cols, "功率")
+        gp.grid(row=0, column=0, sticky="new", padx=(0, 8))
+        r1 = tk.Frame(bp, bg=PANEL2)
+        r1.pack(fill="x")
+        self.f_power_scale = self._pair(r1, "缩放 ×", 6, "1.00", "应用",
+                                        self.apply_power_scale, padx=(0, 8))
+        self.f_target_p = self._pair(r1, "目标均功率", 5, "", "应用",
+                                     self.apply_target_power, unit="W")
+        r2 = tk.Frame(bp, bg=PANEL2)
+        r2.pack(fill="x", pady=(8, 0))
+        self.f_smooth = self._pair(r2, "平滑窗口", 4, "5", "平滑",
+                                   self.apply_smooth, padx=(0, 8), unit="点")
+        self.f_cap = self._pair(r2, "上限", 5, "", "限幅", self.apply_cap, unit="W")
 
-        row2 = tk.Frame(f, bg=PANEL)
-        row2.pack(fill="x", padx=14, pady=4)
-        self.f_speed_scale = self._pair(row2, "显示速度 ×", 6, "1.00", "应用",
-                                        self.apply_speed_scale, padx=(0, 6))
-        self.f_target_s = self._pair(row2, "目标均速 km/h", 5, "", "应用", self.apply_target_speed)
-        self.f_speed_play = self._pair(row2, "实际移动速度 ×", 6, "1.00", "重采样",
-                                       self.apply_playback_speed,
-                                       fill=blend(CYAN, PANEL, 0.72), padx=(26, 6))
+        gs, bs = self._group(cols, "速度")
+        gs.grid(row=0, column=1, sticky="new")
+        r3 = tk.Frame(bs, bg=PANEL2)
+        r3.pack(fill="x")
+        self.f_speed_scale = self._pair(r3, "显示 ×", 6, "1.00", "应用",
+                                        self.apply_speed_scale, padx=(0, 8))
+        self.f_target_s = self._pair(r3, "目标均速", 5, "", "应用",
+                                     self.apply_target_speed, unit="km/h")
+        r4 = tk.Frame(bs, bg=PANEL2)
+        r4.pack(fill="x", pady=(8, 0))
+        self.f_speed_play = self._pair(r4, "实际移动", 6, "1.00", "重采样",
+                                       self.apply_playback_speed, unit="×")
 
-        row3 = tk.Frame(f, bg=PANEL)
-        row3.pack(fill="x", padx=14, pady=(6, 4))
-        self.btn(row3, "截取选区", self.trim_to_sel).pack(side="left")
-        self.btn(row3, "删除选区", self.delete_sel, fill=blend(RED, PANEL, 0.55)).pack(side="left", padx=6)
-        self.btn(row3, "撤销修改", self.revert_current, fill=blend(YELLOW, PANEL, 0.62)).pack(side="left", padx=(14, 6))
-        self.btn(row3, "从磁盘重载", self.reload_current).pack(side="left")
-        self.btn(row3, "导出 CSV", self.export_csv).pack(side="left", padx=(14, 6))
-        self.btn(row3, "另存 .bin", self.save_as).pack(side="left")
+        acts = tk.Frame(f, bg=PANEL)
+        acts.pack(fill="x", padx=16, pady=(0, 8))
+        self.btn(acts, "截取选区", self.trim_to_sel).pack(side="left")
+        self.btn(acts, "删除选区", self.delete_sel, kind="danger").pack(side="left", padx=(4, 0))
+        self.btn(acts, "撤销修改", self.revert_current, kind="ghost").pack(side="left", padx=(12, 0))
+        self.btn(acts, "从磁盘重载", self.reload_current, kind="ghost").pack(side="left", padx=(4, 0))
+        self.btn(acts, "导出 CSV", self.export_csv, kind="ghost").pack(side="left", padx=(12, 0))
+        self.btn(acts, "另存 .bin", self.save_as).pack(side="left")
 
+        hsep = tk.Frame(f, bg=LINE, height=1)
+        hsep.pack(side="bottom", fill="x", padx=16, pady=(6, 0))
         self.edit_hint = tk.Label(f, text="", bg=PANEL, fg=DIM, font=self.f_ui(8),
-                                  anchor="w", justify="left")
-        self.edit_hint.pack(fill="x", padx=14, pady=(2, 8))
+                                  anchor="w", justify="left", wraplength=980)
+        self.edit_hint.pack(side="bottom", fill="x", padx=16, pady=(8, 12))
         self.edit_hint.config(
-            text="橙色：功率/海拔编辑，直接写入 .bin 的 power/climbing 字段，游戏中仪表显示即变化。\n"
-                 "青色：speed 字段只影响游戏里显示的速度数字；机器人真实移动快慢由「采样密度」决定"
-                 "（游戏每 3 秒推进一条记录，记录越密跑得越慢）。所有改动只作用于框选区间。")
+            text="功率与海拔直接写进 .bin 的 power / climbing 字段，游戏内仪表立刻变化。"
+                 "速度只影响游戏里显示的数字；机器人真实移动快慢由采样密度决定"
+                 "（约每 3 秒推进一条记录）。所有改动只作用于框选区间。")
 
-    def _pair(self, master, text, width, default, btn_text, cmd, fill=None, padx=(14, 6)):
-        self.label(master, text, DIM, 8).pack(side="left", padx=padx)
+        # 选区读数：框选后实时刷新
+        gsel, bsel = self._group(f, "当前选区")
+        gsel.pack(fill="x", padx=16, pady=(0, 8))
+        cells = tk.Frame(bsel, bg=PANEL2)
+        cells.pack(fill="x", pady=(0, 2))
+        self.sel_cells = {}
+        for key, cap in (("span", "区间"), ("pts", "点数"),
+                         ("avg", "均值功率"), ("max", "峰值功率"), ("dur", "时长")):
+            box = tk.Frame(cells, bg=PANEL2)
+            box.pack(side="left", padx=(0, 34))
+            self.label(box, cap, DIM, 8, bg=PANEL2).pack(anchor="w")
+            val = tk.Label(box, text="—", bg=PANEL2, fg=FG,
+                           font=self.f_num(15, True), anchor="w")
+            val.pack(anchor="w")
+            self.sel_cells[key] = val
+
+    def _pair(self, master, text, width, default, btn_text, cmd, fill=None,
+              padx=(12, 8), unit=None):
+        self.label(master, text, DIM, 8, bg=master["bg"]).pack(side="left", padx=padx)
         e = self.entry(master, width, default)
-        e.pack(side="left")
-        b = self.btn(master, btn_text, cmd, height=24, fill=fill)
-        b.pack(side="left", padx=4)
+        e.pack(side="left", ipady=3)
+        if unit:
+            self.label(master, unit, DIM, 8, bg=master["bg"]).pack(side="left", padx=(6, 0))
+        b = self.btn(master, btn_text, cmd, height=H_SM, fill=fill)
+        b.pack(side="left", padx=(8, 0))
         return e
 
     # ---------------- 批量 ----------------
     def _build_tab_batch(self, nb):
         f = self._tab(nb, "批量处理")
-        r1 = tk.Frame(f, bg=PANEL)
-        r1.pack(fill="x", padx=14, pady=(12, 6))
-        self.label(r1, "筛选", FG, 9, True).pack(side="left")
-        self.b_min_n = self._batch_field(r1, "点数<", 5)
-        self.b_min_dur = self._batch_field(r1, "时长<", 5)
-        self.b_max_p = self._batch_field(r1, "均功率>", 5)
-        self.b_max_s = self._batch_field(r1, "均速>", 5)
-        self.b_max_c = self._batch_field(r1, "爬升>", 5)
-        self.b_gaps = self._batch_field(r1, "断档≥", 3, "2")
-        self.btn(r1, "预览匹配", self.batch_preview).pack(side="left", padx=(14, 6))
-        self.batch_count = self.label(r1, "—", ORANGE2, 10, True)
-        self.batch_count.pack(side="left")
+        cols = tk.Frame(f, bg=PANEL)
+        cols.pack(fill="x", padx=16, pady=(12, 8))
+        cols.columnconfigure(0, weight=1)
+        cols.columnconfigure(1, weight=1, minsize=560)
 
-        r2 = tk.Frame(f, bg=PANEL)
-        r2.pack(fill="x", padx=14, pady=4)
-        self.label(r2, "操作", FG, 9, True).pack(side="left")
-        self.b_power_scale = self._batch_field(r2, "功率×", 5, "1.00")
-        self.btn(r2, "缩放", self.batch_power_scale, height=24).pack(side="left", padx=2)
+        g1, b1 = self._group(cols, "筛选条件（留空即不限）")
+        g1.grid(row=0, column=0, sticky="new", padx=(0, 8))
+        r1 = tk.Frame(b1, bg=PANEL2)
+        r1.pack(fill="x")
+        self.b_min_n = self._batch_field(r1, "点数 <", 5)
+        self.b_min_dur = self._batch_field(r1, "时长 <", 5)
+        self.b_max_p = self._batch_field(r1, "均功率 >", 5)
+        r1b = tk.Frame(b1, bg=PANEL2)
+        r1b.pack(fill="x", pady=(8, 0))
+        self.b_max_s = self._batch_field(r1b, "均速 >", 5)
+        self.b_max_c = self._batch_field(r1b, "爬升 >", 5)
+        self.b_gaps = self._batch_field(r1b, "断档 ≥", 3, "2")
+        r1c = tk.Frame(b1, bg=PANEL2)
+        r1c.pack(fill="x", pady=(8, 0))
+        self.btn(r1c, "预览匹配", self.batch_preview, accent=True).pack(side="left")
+        self.batch_count = self.label(r1c, "—", SUB, 9, bg=PANEL2)
+        self.batch_count.pack(side="left", padx=(12, 0))
+
+        g2, b2 = self._group(cols, "批量操作（写盘前自动留 .bak）")
+        g2.grid(row=0, column=1, sticky="new")
+        r2 = tk.Frame(b2, bg=PANEL2)
+        r2.pack(fill="x")
+        self.b_power_scale = self._batch_field(r2, "功率 ×", 5, "1.00", padx=(0, 6))
+        self.btn(r2, "缩放", self.batch_power_scale, height=H_SM).pack(side="left")
         self.b_target_p = self._batch_field(r2, "目标功率", 5)
-        self.btn(r2, "应用", self.batch_target_power, height=24).pack(side="left", padx=2)
+        self.btn(r2, "应用", self.batch_target_power, height=H_SM).pack(side="left")
         self.b_smooth = self._batch_field(r2, "平滑", 3, "5")
-        self.btn(r2, "平滑", self.batch_smooth, height=24).pack(side="left", padx=2)
-        self.b_cap = self._batch_field(r2, "上限", 5)
-        self.btn(r2, "限幅", self.batch_cap, height=24).pack(side="left", padx=2)
-        self.b_play = self._batch_field(r2, "采样×", 5, "1.00")
-        self.btn(r2, "重采样", self.batch_resample, height=24).pack(side="left", padx=2)
+        self.btn(r2, "平滑", self.batch_smooth, height=H_SM).pack(side="left")
+        r2b = tk.Frame(b2, bg=PANEL2)
+        r2b.pack(fill="x", pady=(8, 0))
+        self.b_cap = self._batch_field(r2b, "上限", 5, padx=(0, 6))
+        self.btn(r2b, "限幅", self.batch_cap, height=H_SM).pack(side="left")
+        self.b_play = self._batch_field(r2b, "采样 ×", 5)
+        self.btn(r2b, "重采样", self.batch_resample, height=H_SM).pack(side="left")
+        self.b_apply_all = tk.BooleanVar(value=False)
+        cb = tk.Checkbutton(r2b, text="不限筛选结果", variable=self.b_apply_all,
+                            bg=PANEL2, fg=SUB, selectcolor=PANEL3, activebackground=PANEL2,
+                            activeforeground=FG, font=self.f_ui(8), bd=0,
+                            highlightthickness=0)
+        cb.pack(side="left", padx=(12, 0))
 
         r3 = tk.Frame(f, bg=PANEL)
-        r3.pack(fill="x", padx=14, pady=(6, 4))
-        self.btn(r3, "导出匹配汇总 CSV", self.batch_export_csv).pack(side="left")
-        self.btn(r3, "移到回收目录", self.batch_recycle,
-                 fill=blend(RED, PANEL, 0.55)).pack(side="left", padx=8)
-        self.b_apply_all = tk.BooleanVar(value=False)
-        cb = tk.Checkbutton(r3, text="不限于筛选结果", variable=self.b_apply_all,
-                            bg=PANEL, fg=SUB, selectcolor=PANEL3, activebackground=PANEL,
-                            activeforeground=FG, font=self.f_ui(9), bd=0,
-                            highlightthickness=0)
-        cb.pack(side="left", padx=8)
-        self.label(r3, "批量操作直接写盘，首次改写自动生成 .bak", DIM, 8).pack(side="left", padx=10)
+        r3.pack(fill="x", padx=16, pady=(0, 8))
+        self.btn(r3, "导出匹配汇总 CSV", self.batch_export_csv, kind="ghost").pack(side="left")
+        self.btn(r3, "移到回收目录", self.batch_recycle, kind="danger").pack(side="left", padx=(4, 0))
 
         pv = tk.Frame(f, bg=PANEL)
-        pv.pack(fill="both", expand=True, padx=14, pady=(8, 12))
+        pv.pack(fill="both", expand=True, padx=16, pady=(0, 12))
         ph = tk.Frame(pv, bg=PANEL)
-        ph.pack(fill="x")
-        self.label(ph, "匹配明细", DIM, 8).pack(side="left")
+        ph.pack(fill="x", pady=(0, 6))
+        self.label(ph, "匹配明细", FG, 9).pack(side="left")
         self.batch_hint = self.label(ph, "设置条件后点「预览匹配」", DIM, 8)
         self.batch_hint.pack(side="left", padx=8)
 
         pcols = ("name", "points", "dur", "avgp", "kmh", "climb", "gaps")
         pheads = ("文件", "点数", "时长", "均功率", "均速", "爬升", "断档")
-        pw = (200, 54, 62, 58, 54, 50, 46)
+        pw = (210, 60, 66, 62, 58, 54, 48)
         self.batch_tree = ttk.Treeview(pv, columns=pcols, show="headings", height=5)
         for c, h, w in zip(pcols, pheads, pw):
             self.batch_tree.heading(c, text=h)
-            self.batch_tree.column(c, width=w, anchor="w" if c == "name" else "center",
+            self.batch_tree.column(c, width=w, anchor="w" if c == "name" else "e",
                                    stretch=(c == "name"))
         bvs = ttk.Scrollbar(pv, orient="vertical", command=self.batch_tree.yview)
         self.batch_tree.configure(yscrollcommand=bvs.set)
         bvs.pack(side="right", fill="y")
-        self.batch_tree.pack(side="left", fill="both", expand=True, pady=(4, 0))
+        self.batch_tree.pack(side="left", fill="both", expand=True)
         self.batch_tree.bind("<<TreeviewSelect>>", self.on_batch_select)
 
-    def _batch_field(self, master, text, width, default=""):
-        self.label(master, text, DIM, 8).pack(side="left", padx=(10, 3))
+    def _batch_field(self, master, text, width, default="", padx=(12, 6)):
+        lb = self.label(master, text, DIM, 8, bg=master["bg"])
+        lb.configure(width=6, anchor="w")
+        lb.pack(side="left", padx=padx)
         e = self.entry(master, width, default)
-        e.pack(side="left")
+        e.pack(side="left", ipady=3)
         return e
 
     # ---------------- 车手名单 ----------------
     def _build_tab_riders(self, nb):
-        f = self._tab(nb, "车手名单 bot.txt")
+        f = self._tab(nb, "车手名单")
 
-        top = tk.Frame(f, bg=PANEL)
-        top.pack(fill="x", padx=14, pady=(10, 4))
-        self.rider_path_label = tk.Label(top, text="未加载", bg=PANEL, fg=SUB,
-                                         font=self.f_num(9), anchor="w")
-        self.rider_path_label.pack(side="left")
+        top = tk.Frame(f, bg=PANEL, height=32)
+        top.pack(fill="x", padx=16, pady=(12, 4))
+        top.pack_propagate(False)
+        self.rider_path_label = tk.Label(top, text="未加载", bg=PANEL, fg=DIM,
+                                         font=self.f_num(8), anchor="w")
+        self.rider_path_label.pack(side="left", pady=(8, 0))
         self.rider_dirty_label = tk.Label(top, text="", bg=PANEL, fg=YELLOW,
-                                          font=self.f_ui(9))
-        self.rider_dirty_label.pack(side="left", padx=8)
-        self.btn(top, "导出 JSON", self.export_riders_json, height=24).pack(side="right", padx=3)
-        self.btn(top, "保存名单…", self.save_riders_as, height=24, accent=True).pack(side="right", padx=3)
-        self.btn(top, "覆盖保存", self.save_riders, height=24).pack(side="right", padx=3)
-        self.btn(top, "重新加载", self.load_riders, height=24).pack(side="right", padx=3)
-        self.btn(top, "默认名单", self.riders_use_default, height=24).pack(side="right", padx=3)
-        self.btn(top, "加载名单…", self.riders_choose_file, height=24).pack(side="right", padx=3)
+                                          font=self.f_ui(8))
+        self.rider_dirty_label.pack(side="left", padx=8, pady=(8, 0))
+        self.btn(top, "导出 JSON", self.export_riders_json, height=H_SM,
+                 kind="ghost").pack(side="right", pady=(2, 0))
+        self.btn(top, "保存名单", self.save_riders_as, height=H_SM,
+                 accent=True).pack(side="right", padx=(0, 8), pady=(2, 0))
+        self.btn(top, "覆盖保存", self.save_riders, height=H_SM).pack(side="right", padx=(0, 4), pady=(2, 0))
+        vsep(top).pack(side="right", padx=8, pady=(8, 0))
+        self.btn(top, "重新加载", self.load_riders, height=H_SM,
+                 kind="ghost").pack(side="right", padx=(0, 4), pady=(2, 0))
+        self.btn(top, "默认名单", self.riders_use_default, height=H_SM,
+                 kind="ghost").pack(side="right", padx=(0, 4), pady=(2, 0))
+        self.btn(top, "加载名单", self.riders_choose_file, height=H_SM).pack(side="right", padx=(0, 4), pady=(2, 0))
 
-        bulk = tk.Frame(f, bg=PANEL)
-        bulk.pack(fill="x", padx=14, pady=(0, 6))
-        self.btn(bulk, "+ 添加", self.riders_add, height=24).pack(side="left")
-        self.btn(bulk, "复制", self.riders_duplicate, height=24).pack(side="left", padx=4)
-        self.btn(bulk, "删除", self.riders_delete, height=24,
-                 fill=blend(RED, PANEL, 0.55)).pack(side="left", padx=4)
+        cols = tk.Frame(f, bg=PANEL)
+        cols.pack(fill="x", padx=16, pady=(4, 10))
+        cols.columnconfigure(0, weight=0, minsize=330)
+        cols.columnconfigure(1, weight=1)
 
-        self.label(bulk, "队名后缀", DIM, 8).pack(side="left", padx=(16, 4))
-        self.r_suffix = self.entry(bulk, 7)
-        self.r_suffix.pack(side="left")
-        self.btn(bulk, "应用", self.riders_add_suffix, height=24).pack(side="left", padx=4)
+        g1, b1 = self._group(cols, "选中行")
+        g1.grid(row=0, column=0, sticky="new", padx=(0, 8))
+        r1 = tk.Frame(b1, bg=PANEL2)
+        r1.pack(fill="x")
+        self.btn(r1, "+ 添加", self.riders_add, height=H_SM).pack(side="left")
+        self.btn(r1, "复制", self.riders_duplicate, height=H_SM).pack(side="left", padx=(4, 0))
+        self.btn(r1, "删除", self.riders_delete, height=H_SM,
+                 kind="danger").pack(side="left", padx=(4, 0))
+        self.btn(r1, "取选中行装备", self.riders_unify_equipment, height=H_SM,
+                 kind="ghost").pack(side="left", padx=(12, 0))
 
-        self.btn(bulk, "国家 / 地区 ▾", self.riders_pick_country, height=24).pack(side="left", padx=(14, 0))
-        self.r_country = self.entry(bulk, 6)
-        self.r_country.pack(side="left", padx=4)
-        self.btn(bulk, "统一", self.riders_set_country, height=24).pack(side="left", padx=4)
-        self.label(bulk, "装备", DIM, 8).pack(side="left", padx=(14, 4))
-        self.btn(bulk, "取选中行装备", self.riders_unify_equipment, height=24).pack(side="left")
+        g2, b2 = self._group(cols, "批量设置")
+        g2.grid(row=0, column=1, sticky="new")
+        r2 = tk.Frame(b2, bg=PANEL2)
+        r2.pack(fill="x")
+        self.label(r2, "队名后缀", DIM, 8, bg=PANEL2).pack(side="left")
+        self.r_suffix = self.entry(r2, 7)
+        self.r_suffix.pack(side="left", padx=(6, 0), ipady=3)
+        self.btn(r2, "应用", self.riders_add_suffix, height=H_SM).pack(side="left", padx=(6, 0))
+        vsep(r2).pack(side="left", padx=12, pady=(2, 0))
+        self.label(r2, "国家", DIM, 8, bg=PANEL2).pack(side="left")
+        self.btn(r2, "选择 ▾", self.riders_pick_country, height=H_SM).pack(side="left", padx=(6, 0))
+        self.r_country = self.entry(r2, 5)
+        self.r_country.pack(side="left", padx=(6, 0), ipady=3)
+        self.btn(r2, "统一", self.riders_set_country, height=H_SM).pack(side="left", padx=(6, 0))
 
         body = tk.Frame(f, bg=PANEL)
-        body.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        body.pack(fill="both", expand=True, padx=16, pady=(0, 12))
         self._rider_body = body
         self._rider_tab = f
 
@@ -1718,16 +2016,17 @@ class App(tk.Tk):
 
         cols = ("idx", "sex", "first", "last", "jersey", "frame")
         heads = ("#", "性别", "名", "姓 / 队", "骑行服", "车架")
-        widths = (28, 32, 78, 112, 80, 80)
+        widths = (30, 38, 84, 126, 88, 92)
+        header_widths = (58,)
         try:
-            ttk.Style(self).configure("Rider.Treeview", rowheight=30)
+            ttk.Style(self).configure("Rider.Treeview", rowheight=28)
         except Exception:
             pass
         self.rider_tree = ttk.Treeview(body, columns=cols, show=("tree", "headings"),
                                        selectmode="extended", height=5,
                                        style="Rider.Treeview")
         self.rider_tree.heading("#0", text="国家")
-        self.rider_tree.column("#0", width=56, anchor="center", stretch=False)
+        self.rider_tree.column("#0", width=58, anchor="center", stretch=False)
         for c, h, w in zip(cols, heads, widths):
             self.rider_tree.heading(c, text=h, command=lambda cc=c: self.riders_sort(cc))
             self.rider_tree.column(c, width=w, anchor="w" if c in ("first", "last") else "center",
@@ -1740,59 +2039,63 @@ class App(tk.Tk):
         self.rider_tree.bind("<Button-1>", self.on_rider_click)
 
     def _build_rider_detail(self, parent):
-        card = tk.Frame(parent, bg=PANEL2, width=382, highlightbackground=LINE,
+        card = tk.Frame(parent, bg=PANEL2, width=352, highlightbackground=LINE,
                         highlightthickness=1)
-        card.pack(side="right", fill="y", padx=(10, 0))
+        card.pack(side="right", fill="y", padx=(12, 0))
         card.pack_propagate(False)
         self._rider_card = card
         inner = tk.Frame(card, bg=PANEL2)
-        inner.pack(fill="both", expand=True, padx=10, pady=8)
-        for col, w in ((0, 22), (1, 96), (2, 22), (3, 96)):
-            inner.columnconfigure(col, minsize=w)
+        inner.pack(fill="both", expand=True, padx=14, pady=12)
+        inner.columnconfigure(0, minsize=34)
+        inner.columnconfigure(1, weight=1)
+        inner.columnconfigure(2, minsize=44)
+        inner.columnconfigure(3, weight=1)
 
-        self.badge = tk.Canvas(inner, width=76, height=50, bg=PANEL2, highlightthickness=0)
+        self.badge = tk.Canvas(inner, width=72, height=46, bg=PANEL2, highlightthickness=0)
         self.badge.grid(row=0, column=0, rowspan=2, sticky="w")
         self.d_name = tk.Label(inner, text="选择车手", bg=PANEL2, fg=FG,
-                               font=self.f_ui(10, True), anchor="w", wraplength=250,
+                               font=self.f_ui(11, True), anchor="w", wraplength=220,
                                justify="left")
-        self.d_name.grid(row=0, column=1, columnspan=3, sticky="w", padx=(8, 0))
-        self.d_sub = tk.Label(inner, text="", bg=PANEL2, fg=SUB, font=self.f_ui(8), anchor="w")
-        self.d_sub.grid(row=1, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        self.d_name.grid(row=0, column=1, columnspan=3, sticky="w", padx=(10, 0))
+        self.d_sub = tk.Label(inner, text="", bg=PANEL2, fg=DIM, font=self.f_num(8), anchor="w")
+        self.d_sub.grid(row=1, column=1, columnspan=3, sticky="w", padx=(10, 0),
+                        pady=(0, 6))
 
         self.d_first = self._detail_field(inner, 2, 0, "名")
         self.d_last = self._detail_field(inner, 2, 2, "姓")
         self.label(inner, "国家", DIM, 8, bg=PANEL2).grid(row=3, column=0, sticky="w", pady=2)
-        self.d_country = tk.Button(inner, text="", bg=BG2, fg=FG, activebackground=PANEL3,
+        self.d_country = tk.Button(inner, text="", bg=PANEL3, fg=FG, activebackground=PANEL3,
                                    activeforeground=FG, relief="flat", bd=0, anchor="w",
-                                   font=self.f_num(9), padx=6, pady=1, cursor="hand2",
+                                   font=self.f_num(8), padx=6, pady=2, cursor="hand2",
                                    highlightthickness=1, highlightbackground=LINE,
                                    command=self.riders_pick_country)
-        self.d_country.grid(row=3, column=1, sticky="w", pady=2, padx=(2, 6))
+        self.d_country.grid(row=3, column=1, sticky="we", pady=2, padx=(2, 10))
         self.d_jersey = self._detail_field(inner, 3, 2, "骑行服")
         self.d_frame = self._detail_field(inner, 4, 0, "车架")
         self.d_wf = self._detail_field(inner, 4, 2, "前轮")
         self.d_wr = self._detail_field(inner, 5, 0, "后轮")
 
-        self.label(inner, "性别", DIM, 8, bg=PANEL2).grid(row=5, column=2, sticky="w", padx=(0, 0))
+        self.label(inner, "性别", DIM, 8, bg=PANEL2).grid(row=5, column=2, sticky="w", pady=2)
         gbox = tk.Frame(inner, bg=PANEL2)
-        gbox.grid(row=5, column=3, sticky="w")
-        self.g_male = RoundButton(gbox, "男", lambda: self.set_gender(True), width=32, height=22,
+        gbox.grid(row=5, column=3, sticky="w", pady=2)
+        self.g_male = RoundButton(gbox, "男", lambda: self.set_gender(True), width=32, height=24,
                                   font=self.f_ui(8), radius=6, padx=4)
         self.g_male.pack(side="left")
-        self.g_female = RoundButton(gbox, "女", lambda: self.set_gender(False), width=32, height=22,
+        self.g_female = RoundButton(gbox, "女", lambda: self.set_gender(False), width=32, height=24,
                                     font=self.f_ui(8), radius=6, padx=4)
-        self.g_female.pack(side="left", padx=3)
+        self.g_female.pack(side="left", padx=(6, 0))
 
-        self.btn(inner, "车库 · 装备图形", self.open_garage, height=26,
+        self.btn(inner, "打开车库 · 装备图形", self.open_garage, height=H_LG,
                  accent=True).grid(row=6, column=0, columnspan=4, sticky="we", pady=(10, 0))
 
     def _detail_field(self, parent, row, col, label_text):
         self.label(parent, label_text, DIM, 8, bg=PANEL2).grid(
             row=row, column=col, sticky="w", pady=2)
-        e = tk.Entry(parent, width=12, font=self.f_num(9), bg=BG2, fg=FG,
-                     insertbackground=ORANGE2, relief="flat", highlightthickness=1,
+        e = tk.Entry(parent, width=8, font=self.f_num(8), bg=PANEL3, fg=FG,
+                     insertbackground=ORANGE, relief="flat", highlightthickness=1,
                      highlightbackground=LINE, highlightcolor=ORANGE, bd=0)
-        e.grid(row=row, column=col + 1, sticky="w", pady=2, padx=(2, 6))
+        e.grid(row=row, column=col + 1, sticky="we", pady=2,
+               padx=(2, 10 if col == 0 else 0), ipady=2)
         e.bind("<Return>", lambda ev: self.commit_detail())
         e.bind("<FocusOut>", lambda ev: self.commit_detail())
         return e
@@ -1800,37 +2103,44 @@ class App(tk.Tk):
     # ---------------- 工具 ----------------
     def _build_tab_tools(self, nb):
         f = self._tab(nb, "设置 · 工具")
-        r1 = tk.Frame(f, bg=PANEL)
-        r1.pack(fill="x", padx=14, pady=(12, 6))
-        self.label(r1, "机器人倍数 enable_bots.txt", FG, 9, True).pack(side="left")
-        self.mult_entry = self.entry(r1, 5, "10")
-        self.mult_entry.pack(side="left", padx=6)
-        self.btn(r1, "写入倍数", self.write_multiplier).pack(side="left")
-        self.btn(r1, "关闭机器人", self.disable_bots,
-                 fill=blend(RED, PANEL, 0.55)).pack(side="left", padx=8)
-        self.mult_state = self.label(r1, "", SUB, 9)
-        self.mult_state.pack(side="left", padx=10)
+        cols = tk.Frame(f, bg=PANEL)
+        cols.pack(fill="x", padx=16, pady=(12, 8))
+        cols.columnconfigure(0, weight=1, minsize=420)
+        cols.columnconfigure(1, weight=1)
 
-        r2 = tk.Frame(f, bg=PANEL)
-        r2.pack(fill="x", padx=14, pady=4)
-        self.label(r2, "体检", FG, 9, True).pack(side="left")
-        self.btn(r2, "扫描过短 / 断档", self.audit_bots).pack(side="left", padx=(8, 6))
-        self.btn(r2, "清理过短(<200点)", self.purge_short,
-                 fill=blend(YELLOW, PANEL, 0.6)).pack(side="left", padx=6)
-        self.btn(r2, "备份 storage", self.backup_storage).pack(side="left", padx=6)
+        g1, b1 = self._group(cols, "机器人倍数 · enable_bots.txt")
+        g1.grid(row=0, column=0, sticky="new", padx=(0, 8))
+        r1 = tk.Frame(b1, bg=PANEL2)
+        r1.pack(fill="x")
+        self.mult_entry = self.entry(r1, 5, "10")
+        self.mult_entry.pack(side="left", ipady=3)
+        self.btn(r1, "写入倍数", self.write_multiplier, height=H_SM).pack(side="left", padx=(8, 0))
+        self.btn(r1, "关闭机器人", self.disable_bots, height=H_SM,
+                 kind="danger").pack(side="left", padx=(4, 0))
+        self.mult_state = self.label(r1, "", DIM, 8, bg=PANEL2)
+        self.mult_state.pack(side="left", padx=(12, 0))
+
+        g2, b2 = self._group(cols, "体检与备份")
+        g2.grid(row=0, column=1, sticky="new")
+        r2 = tk.Frame(b2, bg=PANEL2)
+        r2.pack(fill="x")
+        self.btn(r2, "扫描过短 / 断档", self.audit_bots, height=H_SM).pack(side="left")
+        self.btn(r2, "清理过短（<200 点）", self.purge_short, height=H_SM,
+                 kind="danger").pack(side="left", padx=(4, 0))
+        self.btn(r2, "备份 storage", self.backup_storage, height=H_SM).pack(side="left", padx=(4, 0))
 
         th = tk.Frame(f, bg=PANEL)
-        th.pack(fill="x", padx=14, pady=(8, 0))
-        self.label(th, "输出", FG, 9, True).pack(side="left")
+        th.pack(fill="x", padx=16, pady=(0, 6))
+        self.label(th, "输出", FG, 9).pack(side="left")
         self.label(th, "首次改写自动存 .bak", DIM, 8).pack(side="left", padx=8)
         self.btn(th, "清空", lambda: self.tools_log.delete("1.0", "end"),
-                 height=22).pack(side="right")
+                 height=22, kind="ghost").pack(side="right")
 
-        self.tools_log = tk.Text(f, height=4, bg=BG2, fg=SUB, relief="flat",
-                                 font=self.f_ui(9), padx=10, pady=8,
+        self.tools_log = tk.Text(f, height=4, bg=PANEL2, fg=SUB, relief="flat",
+                                 font=self.f_num(9), padx=12, pady=10,
                                  highlightthickness=1, highlightbackground=LINE,
-                                 insertbackground=ORANGE2)
-        self.tools_log.pack(fill="both", expand=True, padx=14, pady=(4, 12))
+                                 insertbackground=ORANGE)
+        self.tools_log.pack(fill="both", expand=True, padx=16, pady=(0, 12))
 
     # ================================================== 扫描 / 列表 ======
     def choose_storage(self):
@@ -1985,9 +2295,26 @@ class App(tk.Tk):
         rng = self.chart.sel_indices()
         if not rng:
             self.sel_label.config(text="")
+            self._set_sel_cells(None)
             return
         i0, i1, t0, t1 = rng
         self.sel_label.config(text="选区 %s → %s · %d 点" % (fmt_dur(t0), fmt_dur(t1), i1 - i0 + 1))
+        bot = self.chart.bot
+        if bot:
+            st = bot.states[i0:i1 + 1]
+            p = [x.get("power", 0) for x in st]
+            self._set_sel_cells({"span": "%s → %s" % (fmt_dur(t0), fmt_dur(t1)),
+                                 "pts": str(i1 - i0 + 1),
+                                 "avg": "%d W" % round(sum(p) / float(len(p))),
+                                 "max": "%d W" % max(p),
+                                 "dur": fmt_dur(t1 - t0)})
+
+    def _set_sel_cells(self, data):
+        cells = getattr(self, "sel_cells", None)
+        if not cells:
+            return
+        for k, lb in cells.items():
+            lb.config(text=(data or {}).get(k, "—"))
 
     # ================================================== 编辑 ============
     def _cur_range(self):
@@ -2700,20 +3027,17 @@ class App(tk.Tk):
         self.d_country.configure(text="%s / %d  ▾" % (iso, code))
         # 徽章：真实国旗 + 国家码
         self.badge.delete("all")
-        self.badge.create_polygon(round_pts(76, 50, 10), fill=PANEL3, outline=LINE)
+        self.badge.create_polygon(round_pts(72, 46, 8), fill=PANEL3, outline=LINE)
         ph = self._flag_photo(iso)
         if ph is not None:
-            self.badge.create_image(38, 19, image=ph)
+            self.badge.create_image(36, 18, image=ph)
         else:
-            self.badge.create_text(38, 18, text=iso, fill="#ffffff",
+            self.badge.create_text(36, 18, text=iso, fill=FG,
                                    font=(self.FONT_NUM, 15, "bold"))
-        self.badge.create_text(38, 41, text=iso, fill=SUB, font=(self.FONT_NUM, 7))
-        self.g_male._base = ORANGE if r.get("is_male", True) else PANEL3
-        self.g_male._fg = "#12161b" if r.get("is_male", True) else SUB
-        self.g_male._draw(self.g_male._base)
-        self.g_female._base = PANEL3 if r.get("is_male", True) else ORANGE
-        self.g_female._fg = SUB if r.get("is_male", True) else "#12161b"
-        self.g_female._draw(self.g_female._base)
+        self.badge.create_text(36, 37, text=iso, fill=DIM, font=(self.FONT_NUM, 7))
+        m = r.get("is_male", True)
+        self.g_male.set_kind("selected" if m else "secondary")
+        self.g_female.set_kind("secondary" if m else "selected")
         self._syncing = False
 
     def commit_detail(self):
@@ -3364,4 +3688,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 

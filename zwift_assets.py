@@ -295,6 +295,57 @@ def tgax_to_image(data):
     return pil
 
 
+def _dxt_palette(c0, c1):
+    """RGB565 两色 → (n,4,3) 调色板（DXT1 三色模式按 50% 混合近似）。"""
+    import numpy as np
+    r0 = ((c0 >> 11) & 0x1F).astype(np.int32)
+    g0 = ((c0 >> 5) & 0x3F).astype(np.int32)
+    b0 = (c0 & 0x1F).astype(np.int32)
+    r1 = ((c1 >> 11) & 0x1F).astype(np.int32)
+    g1 = ((c1 >> 5) & 0x3F).astype(np.int32)
+    b1 = (c1 & 0x1F).astype(np.int32)
+    out = []
+    for r, g, b in ((r0, g0, b0), (r1, g1, b1)):
+        rr = (r << 3) | (r >> 2)
+        gg = (g << 2) | (g >> 4)
+        bb = (b << 3) | (b >> 2)
+        out.append(np.stack([rr, gg, bb], 1))
+    p0, p1 = out
+    four = (c0 > c1).astype(bool)
+    p2 = np.where(four[:, None], (2 * p0 + p1) // 3, (p0 + p1) // 2)
+    p3 = np.where(four[:, None], (p0 + 2 * p1) // 3, p0)
+    return np.stack([p0, p1, p2, p3], 1).astype(np.uint8)
+
+
+def tgax_to_array(data):
+    """tgax -> (H,W,3) uint8，numpy 批量解 DXT 基础层（比逐块 PIL 拼图快一个量级）。
+
+    只解第一层 mip（预览取色用不到更小的层），也不还原 alpha。
+    """
+    import numpy as np
+    w, h, typ, _ = tgax_size(data)
+    if not w or not h or w > 4096 or h > 4096:
+        raise ValueError("bad tgax header")
+    block = 8 if typ == 24 else 16
+    payload = data[18 + tgax_prefix_len(data):]
+    bw, bh = (w + 3) // 4, (h + 3) // 4
+    n = bw * bh
+    if len(payload) < n * block:
+        raise ValueError("short tgax payload")
+    b = np.frombuffer(payload[:n * block], dtype=np.uint8).reshape(n, block)
+    cul = np.ascontiguousarray(b[:, 0:4]).view("<u4").ravel()
+    c0 = (cul & 0xFFFF).astype(np.uint16)
+    c1 = ((cul >> 16) & 0xFFFF).astype(np.uint16)
+    pal = _dxt_palette(c0, c1)                       # (n,4,3)
+    off = 4 if typ == 24 else 12
+    ib = np.ascontiguousarray(b[:, off:off + 4]).view("<u4").ravel()
+    idx = ((ib[:, None] >> (np.arange(16, dtype=np.uint32) * 2)) & 3)   # (n,16)
+    cols = pal[np.arange(n)[:, None], idx]           # (n,16,3)
+    arr = cols.reshape(bh, bw, 4, 4, 3).transpose(0, 2, 1, 3, 4)
+    arr = arr.reshape(bh * 4, bw * 4, 3)[:h, :w]
+    return np.ascontiguousarray(arr)
+
+
 # ---------------- 索引与缓存 ----------------
 _INDEX_NAME = "wad_index.json"
 

@@ -1,57 +1,66 @@
 # -*- coding: utf-8 -*-
-"""BOT STUDIO 主题：暗色（默认，保持原样）+ 明亮（Zwift 官网页风格）。
+"""BOT STUDIO 主题 v1.6：两套 ink 中性色阶（深色 / 明亮）。
 
-风格定义放在这里，bot_studio / gear_ui 各自把同名模块级变量交给
-apply_palette() 覆盖即可；两者的绘制代码都是在用的时候读模块变量，
-所以换色后重建窗口即可生效。
+方向：训练台与功率计的仪表感——表面一律走中性灰蓝，颜色只留给数据。
+- accent 只有 Zwift 橙 #fc4c02，出现在主操作、选中、一个关键数字；
+- 语义色只表达含义（绿=正常/正向，红=破坏性，黄=待保存）；
+- 图表里唯一有颜色的地方是功率区间（Z1 灰 → Z6 红），其余走中性阶。
+
+bot_studio / gear_ui 各自把同名模块级变量交给 apply_palette() 覆盖即可。
 """
 
 DARK = {
-    "BG": "#080b0f",
-    "BG2": "#0d1218",
-    "PANEL": "#11161d",
-    "PANEL2": "#181f27",
-    "PANEL3": "#202932",
-    "LINE": "#2b3641",
-    "FG": "#f4f7fa",
-    "SUB": "#8d9bab",
-    "DIM": "#5d6b7a",
-    "ORANGE": "#fc4c02",
-    "ORANGE2": "#ff8a3d",
-    "CYAN": "#24a9ff",
-    "BLUE": "#24a9ff",
-    "GREEN": "#3fd07f",
-    "YELLOW": "#ffc94d",
-    "RED": "#ff5a5f",
-    # 车库卡片（Zwift 车库本来就是浅灰卡，两种主题都保持浅色）
+    # ink 中性阶
+    "BG": "#07080d",          # 最底（窗口）
+    "BG2": "#0b0d14",         # 顶栏 / 状态栏
+    "PANEL": "#11141c",       # 卡片
+    "PANEL2": "#161a24",      # 抬升（活动行、分组块）
+    "PANEL3": "#1a1e28",      # 输入框 / 按钮
+    "LINE": "#232838",        # 发丝线
+    "FG": "#eef0f5",          # 主文字
+    "SUB": "#a3a9b8",         # 次文字
+    "DIM": "#7a8296",         # 弱文字（元信息）
+    # 品牌与语义
+    "ORANGE": "#fc4c02",      # Zwift 橙（主操作 / 选中）
+    "ORANGE2": "#ff7a3d",     # 橙的亮阶（小字用）
+    "CYAN": "#68a8e0",        # 速度（冷蓝）
+    "BLUE": "#68a8e0",
+    "GREEN": "#4cc38a",       # 正向
+    "YELLOW": "#e0b341",      # 待保存
+    "RED": "#e5484d",         # 破坏性
+    # 车库（Zwift 车库本身是浅色卡，暗色下也保持浅卡）
     "TILE": "#e9ebee",
     "TILE2": "#dfe3e6",
     "LABELBAR": "#171d24",
     "CAP_FG": "#cfd8e2",
     "CAP_YEAR": "#8c98a6",
     "CAP_DIM": "#9aa5b1",
-    "CHART_BG": "#0a0e13",
-    "CHART_GRID": "#1a222b",
+    # 图表
+    "CHART_BG": "#0b0d14",
+    "CHART_GRID": "#1b1f2a",
+    # 「浅墨殇影」署名徽章：暗色用对影配色
+    "SIG_BG": "#2a1a1e",
+    "SIG_LINE": "#7a4128",
+    "SIG_FG": "#ffb488",
 }
 
-# 明亮：Zwift.com 那种白底 + 浅灰分区 + 橙色主色 + 深灰蓝文字
 LIGHT = {
-    "BG": "#f1f3f6",
+    "BG": "#f5f7fa",
     "BG2": "#ffffff",
     "PANEL": "#ffffff",
-    "PANEL2": "#f7f9fb",
-    "PANEL3": "#eef2f6",
-    "LINE": "#d9e0e7",
-    "FG": "#1b2430",
-    "SUB": "#5f6b78",
-    "DIM": "#8d98a5",
+    "PANEL2": "#f2f5f9",
+    "PANEL3": "#e9edf3",
+    "LINE": "#dfe4ec",
+    "FG": "#111827",
+    "SUB": "#4b5565",
+    "DIM": "#6b7487",
     "ORANGE": "#fc4c02",
-    "ORANGE2": "#e8500f",
-    "CYAN": "#1a73e8",
-    "BLUE": "#1a73e8",
-    "GREEN": "#15a34a",
-    "YELLOW": "#c07c0a",
-    "RED": "#d93b3b",
+    "ORANGE2": "#c93800",     # 亮底上做文字要压深，保证对比度
+    "CYAN": "#1f6fb2",
+    "BLUE": "#1f6fb2",
+    "GREEN": "#16a34a",
+    "YELLOW": "#a16207",
+    "RED": "#dc2626",
     "TILE": "#ffffff",
     "TILE2": "#eef1f4",
     "LABELBAR": "#e8eef5",
@@ -59,7 +68,10 @@ LIGHT = {
     "CAP_YEAR": "#7b8794",
     "CAP_DIM": "#8b96a3",
     "CHART_BG": "#ffffff",
-    "CHART_GRID": "#e5ebf1",
+    "CHART_GRID": "#e6ebf2",
+    "SIG_BG": "#ffe9df",
+    "SIG_LINE": "#f7c9b4",
+    "SIG_FG": "#f4510a",
 }
 
 MODES = ("system", "light", "dark")
@@ -70,29 +82,28 @@ def system_is_light():
     """Windows：读注册表 AppsUseLightTheme；其它平台按暗色处理。"""
     try:
         import winreg
-        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                           r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        k = winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
         v, _ = winreg.QueryValueEx(k, "AppsUseLightTheme")
         winreg.CloseKey(k)
-        return bool(int(v))
+        return bool(v)
     except Exception:
         return False
 
 
 def palette_for(mode):
-    mode = mode if mode in MODES else "system"
-    if mode == "system":
-        mode = "light" if system_is_light() else "dark"
-    return LIGHT if mode == "light" else DARK, mode
+    """返回 (调色板, 是否为用户明确选择的主题)。"""
+    if mode == "light":
+        return LIGHT, True
+    if mode == "dark":
+        return DARK, True
+    return (LIGHT if system_is_light() else DARK), False
 
 
-def apply_palette(namespace, pal):
-    """把 pal 里同名变量写进给定模块的 globals()。返回是否发生了改变。"""
-    target = namespace if isinstance(namespace, dict) else namespace.__dict__
-    changed = False
+def apply_palette(module, pal, names=None):
+    """把调色板里同名的键写到目标模块的全局变量上。"""
     for k, v in pal.items():
-        if k in target and target[k] != v:
-            target[k] = v
-            changed = True
-    return changed
-
+        if names is not None and k not in names:
+            continue
+        setattr(module, k, v)
