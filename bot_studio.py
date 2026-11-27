@@ -1513,7 +1513,8 @@ class App(tk.Tk):
                                           font=self.f_ui(9))
         self.rider_dirty_label.pack(side="left", padx=8)
         self.btn(top, "导出 JSON", self.export_riders_json, height=24).pack(side="right", padx=3)
-        self.btn(top, "保存名单", self.save_riders, height=24, accent=True).pack(side="right", padx=3)
+        self.btn(top, "保存名单…", self.save_riders_as, height=24, accent=True).pack(side="right", padx=3)
+        self.btn(top, "覆盖保存", self.save_riders, height=24).pack(side="right", padx=3)
         self.btn(top, "重新加载", self.load_riders, height=24).pack(side="right", padx=3)
         self.btn(top, "默认名单", self.riders_use_default, height=24).pack(side="right", padx=3)
         self.btn(top, "加载名单…", self.riders_choose_file, height=24).pack(side="right", padx=3)
@@ -2813,22 +2814,44 @@ class App(tk.Tk):
         self._mark_riders_dirty()
         self.set_status("装备已统一")
 
-    def save_riders(self):
+    def save_riders(self, path=None):
+        """直接写当前绑定文件；传 path 则写指定路径（另存）。"""
         if not self._riders:
-            return
-        path = self._rider_path or os.path.join(self.storage, "bot.txt")
+            return False
+        path = path or self._rider_path or os.path.join(self.storage, "bot.txt")
         try:
             if os.path.exists(path) and not os.path.exists(path + ".bak"):
                 shutil.copy2(path, path + ".bak")
             with open(path, "w", encoding="utf-8") as f:
                 json.dump({"riders": self._riders}, f, ensure_ascii=False, indent=2)
             self._riders_dirty = False
+            self._rider_path = path
             self.rider_dirty_label.config(text="已保存")
             self.rider_path_label.config(text="%s   ·   %d 人"
                                          % (os.path.basename(path), len(self._riders)))
             self.set_status("名单已写入 %s" % path)
+            return True
         except Exception as ex:
             messagebox.showerror(APP_TITLE, "保存失败：%s" % ex)
+            return False
+
+    def save_riders_as(self):
+        """另存：弹保存对话框，自己选目录和文件名。"""
+        if not self._riders:
+            return
+        cur = self._rider_path or os.path.join(self.storage, "bot_teams.txt")
+        name = os.path.basename(cur) or "bot_teams.txt"
+        p = filedialog.asksaveasfilename(
+            title="名单保存到…（可自己选目录与文件名）",
+            initialdir=os.path.dirname(cur) or (self.storage or os.getcwd()),
+            initialfile=name,
+            defaultextension=".txt",
+            filetypes=[("名单文件", "*.txt"), ("JSON", "*.json"), ("所有文件", "*.*")])
+        if not p:
+            return
+        if self.save_riders(p):
+            prefs_set("rider_file", p)
+            self.set_status("已另存为 %s" % p)
 
     def export_riders_json(self):
         if not self._riders:
