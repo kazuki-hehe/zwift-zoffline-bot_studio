@@ -3071,17 +3071,37 @@ def _hsl(h, s, l):
     return "#%02x%02x%02x" % (int((r + m) * 255), int((g + m) * 255), int((b + m) * 255))
 
 
+def _log_crash(tb):
+    """把异常写进 tools\\_bot_studio_error.log，双击运行也能留证据。"""
+    try:
+        with open(os.path.join(SCRIPT_DIR, "_bot_studio_error.log"), "a", encoding="utf-8") as f:
+            f.write("[%s]\n%s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), tb))
+    except Exception:
+        pass
+
+
 def main():
     ap = argparse.ArgumentParser(description="Zoffline 机器人可视化编辑器")
     ap.add_argument("--storage", help="zoffline storage 目录")
     args = ap.parse_args()
+    sys.excepthook = lambda t, v, tb: (
+        _log_crash("".join(traceback.format_exception(t, v, tb))), sys.__excepthook__(t, v, tb))
     try:
         app = App(args.storage)
+
+        def _cb(exc, val, tb):
+            text = "".join(traceback.format_exception(exc, val, tb))
+            _log_crash(text)
+            print(text, file=sys.stderr)
+        app.report_callback_exception = _cb
+        # 首帧兜底：确保窗口真的可见（有些环境首次 map 后不重绘）
+        app.after(120, lambda: (app.update_idletasks(), app.deiconify(), app.lift()))
         app.mainloop()
     except Exception:
+        _log_crash(traceback.format_exc())
         traceback.print_exc()
         try:
-            messagebox.showerror(APP_TITLE, traceback.format_exc())
+            messagebox.showerror(APP_TITLE, traceback.format_exc()[-1500:])
         except Exception:
             pass
 

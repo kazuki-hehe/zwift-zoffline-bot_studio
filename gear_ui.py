@@ -85,6 +85,16 @@ class Card(tk.Canvas):
     def set_photo(self, ph):
         self._photo = ph
         self.draw()
+        # 高 DPI 下 Canvas 偶尔不重绘图片项，延迟补一次
+        self.after(60, self._repaint)
+
+    def _repaint(self):
+        try:
+            self.delete("all")
+            self.draw()
+            self.update_idletasks()
+        except Exception:
+            pass
 
     def set_icon(self, ph):
         self._icon = ph
@@ -166,10 +176,63 @@ class GarageWindow(tk.Toplevel):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         self.geometry("%dx%d+%d+%d" % (min(w, sw - 40), min(h, sh - 90),
                                        max(0, (sw - w) // 2), 40))
-        self._build()
-        self.after(80, lambda: self._select_cat("frame"))
-        self.after(500, self._lay_out)
+        try:
+            self._build()
+        except Exception:
+            self._log_error()
+        # 首帧兜底：Tk 在高 DPI/重负载下偶尔有个别区域不重绘，强制补一次布局
+        self.after(60, self._first_paint)
+        self.after(600, self._second_paint)
         self.bind("<Escape>", lambda e: self.close())
+
+    def _log_error(self):
+        import traceback
+        tb = traceback.format_exc()
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "_garage_error.log"), "a", encoding="utf-8") as f:
+                f.write(tb + "\n")
+        except Exception:
+            pass
+        try:
+            from tkinter import messagebox
+            if "No module named 'PIL'" in tb:
+                import sys as _sys
+                tip = ("装备图形需要 Pillow（PIL），当前解释器缺少这个库：\n\n%s\n\n"
+                       "请在命令提示符里执行：\n\"%s\" -m pip install pillow "
+                       "-i https://pypi.tuna.tsinghua.edu.cn/simple\n\n"
+                       "或直接双击「启动机器人编辑器.bat」，它会自动挑选已装好 Pillow 的 Python。"
+                       % (_sys.executable, _sys.executable))
+                messagebox.showerror("车库构建失败：缺少 Pillow", tip)
+            else:
+                messagebox.showerror("车库构建失败", tb[-1500:])
+        except Exception:
+            pass
+
+    def _first_paint(self):
+        try:
+            self.update_idletasks()
+            try:
+                self.attributes("-topmost", True)
+                self.after(800, lambda: self.attributes("-topmost", False))
+            except Exception:
+                pass
+            self.lift()
+            self.focus_force()
+            if getattr(self, "_tiles", None):
+                for key, t in self._tiles.items():
+                    t["frame"].update_idletasks()
+            self._select_cat(self.cat)
+        except Exception:
+            self._log_error()
+
+    def _second_paint(self):
+        try:
+            self._select_cat(self.cat)
+            self._lay_out()
+            self.update()
+        except Exception:
+            self._log_error()
 
     def close(self):
         try:
@@ -657,6 +720,18 @@ class GarageWindow(tk.Toplevel):
             self._pump_job = self.after(120, self._pump_step)
         else:
             self._sync_preview()
+            # 全部加载完，再统一补一次重绘，压掉偶发黑卡
+            if not getattr(self, "_final_repaint_done", False):
+                self._final_repaint_done = True
+                self.after(150, self._repaint_all)
+
+    def _repaint_all(self):
+        for card in list(getattr(self, "_cards", []) or []):
+            try:
+                if card.winfo_exists():
+                    card._repaint()
+            except Exception:
+                pass
 
     def _apply(self):
         if not self.selected_item or not self.on_apply:

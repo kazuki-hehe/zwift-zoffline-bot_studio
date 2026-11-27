@@ -1,25 +1,67 @@
 @echo off
-chcp 65001 >nul
-title BOT STUDIO Â· Zoffline æœºå™¨äººç¼–è¾‘å™¨
+title BOT STUDIO - Zoffline
 cd /d "%~dp0"
-
 set "RUNNER="
-for %%V in (315 314 313 312 311 310) do (
-    if not defined RUNNER if exist "%LOCALAPPDATA%\Programs\Python\Python%%V\python.exe" (
-        "%LOCALAPPDATA%\Programs\Python\Python%%V\python.exe" -c "import tkinter;t=tkinter.Tk();t.destroy()" >nul 2>nul
-        if not errorlevel 1 set "RUNNER=%LOCALAPPDATA%\Programs\Python\Python%%V\pythonw.exe"
-    )
-)
-if not defined RUNNER (
-    python -c "import tkinter;t=tkinter.Tk();t.destroy()" >nul 2>nul
-    if not errorlevel 1 set "RUNNER=pythonw"
-)
-if not defined RUNNER (
-    echo.
-    echo   [é”™è¯¯] æ²¡æœ‰æ‰¾åˆ°å¸¦ tkinter çš„ Python 3ï¼ˆ3.10+ï¼Œå®‰è£…æ—¶å‹¾é€‰ tcl/tkï¼‰ã€‚
-    echo.
-    pause
-    exit /b 1
-)
+set "PYEXE="
+set "TKONLY="
+for %%V in (312 313 314 315 311 310) do call :probe "%%V"
+if defined RUNNER goto :go
+call :probe_path
+if defined RUNNER goto :go
 
-start "" "%RUNNER%" "%~dp0bot_studio.py"
+if not defined TKONLY goto :fail
+echo.
+echo   ÕýÔÚ°²×° Pillow£¨Ê×´ÎÐèÒªÁªÍø£¬Ô¼Ê®¼¸Ãë£©...
+"%TKONLY%" -m pip install pillow -i https://pypi.tuna.tsinghua.edu.cn/simple
+"%TKONLY%" -c "import tkinter,PIL" >nul 2>nul
+if errorlevel 1 goto :fail
+set "RUNNER=%TKONLY:python.exe=pythonw.exe%"
+set "PYEXE=%TKONLY%"
+
+:go
+if not exist "%~dp0_launch.py" goto :nolaunch
+echo   ½âÊÍÆ÷: %PYEXE%
+start "BOT STUDIO" "%RUNNER%" "%~dp0_launch.py"
+exit /b 0
+
+:fail
+echo.
+echo   [´íÎó] Ã»ÓÐ¿ÉÓÃµÄ Python 3£¨Ðè tkinter + Pillow£¬3.10 ÒÔÉÏ£©¡£
+echo   Çë°²×° Python 3.12£¨¹´Ñ¡ tcl/tk£©£¬È»ºóÖ´ÐÐ: pip install pillow
+echo.
+pause
+exit /b 1
+
+:nolaunch
+echo   [´íÎó] È±ÉÙ _launch.py£¬Çë°Ñ tools Ä¿Â¼ÀïµÄÈ«²¿ÎÄ¼þ¸´ÖÆ¹ýÀ´¡£
+pause
+exit /b 1
+
+:probe
+if defined RUNNER exit /b
+set "EXE=%LOCALAPPDATA%\Programs\Python\Python%~1\python.exe"
+if not exist "%EXE%" exit /b
+"%EXE%" -c "import tkinter,PIL" >nul 2>nul
+if not errorlevel 1 goto :probe_ok
+"%EXE%" -c "import tkinter" >nul 2>nul
+if not errorlevel 1 if not defined TKONLY set "TKONLY=%EXE%"
+exit /b
+
+:probe_ok
+set "RUNNER=%LOCALAPPDATA%\Programs\Python\Python%~1\pythonw.exe"
+set "PYEXE=%EXE%"
+exit /b
+
+:probe_path
+where python >nul 2>nul
+if errorlevel 1 exit /b
+python -c "import tkinter,PIL" >nul 2>nul
+if not errorlevel 1 goto :probe_path_ok
+python -c "import tkinter" >nul 2>nul
+if not errorlevel 1 if not defined TKONLY set "TKONLY=python"
+exit /b
+
+:probe_path_ok
+set "RUNNER=pythonw"
+set "PYEXE=python"
+exit /b

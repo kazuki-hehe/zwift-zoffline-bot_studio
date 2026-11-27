@@ -1,0 +1,147 @@
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 180, in __init__
+    self._build()
+    ~~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 272, in _build
+    self._tiles[key] = self._tile(rail, key, label, icon)
+                       ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 479, in _tile
+    self._load_cat_icon(ic, icon)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 507, in _load_cat_icon
+    self._pump()
+    ~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 667, in _pump
+    self._pump_step()
+    ~~~~~~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 672, in _pump_step
+    from PIL import ImageTk
+ModuleNotFoundError: No module named 'PIL'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 216, in _first_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 216, in _first_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 222, in _second_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 180, in __init__
+    self._build()
+    ~~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 272, in _build
+    self._tiles[key] = self._tile(rail, key, label, icon)
+                       ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 479, in _tile
+    self._load_cat_icon(ic, icon)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 507, in _load_cat_icon
+    self._pump()
+    ~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 667, in _pump
+    self._pump_step()
+    ~~~~~~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 672, in _pump_step
+    from PIL import ImageTk
+ModuleNotFoundError: No module named 'PIL'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 216, in _first_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 216, in _first_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 222, in _second_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 180, in __init__
+    self._build()
+    ~~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 272, in _build
+    self._tiles[key] = self._tile(rail, key, label, icon)
+                       ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 479, in _tile
+    self._load_cat_icon(ic, icon)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 507, in _load_cat_icon
+    self._pump()
+    ~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 667, in _pump
+    self._pump_step()
+    ~~~~~~~~~~~~~~~^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 672, in _pump_step
+    from PIL import ImageTk
+ModuleNotFoundError: No module named 'PIL'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 216, in _first_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 216, in _first_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 222, in _second_paint
+    self._select_cat(self.cat)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "E:\Github\zwift-zoffline-bot_studio\gear_ui.py", line 538, in _select_cat
+    self.hint.configure(text=hints.get(key, ""))
+    ^^^^^^^^^
+AttributeError: 'GarageWindow' object has no attribute 'hint'
+
