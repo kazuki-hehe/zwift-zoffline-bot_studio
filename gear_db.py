@@ -244,6 +244,37 @@ class GearDB:
                     px[x, y] = (r, g, b, int(a * (thresh - m) / float(soft)))
         return im
 
+    def _thumb3d(self, item, key):
+        """客户端 UI 没有这张车架图时，用 3D 管线现渲一张（和车库里的实时预览同一套模型）。"""
+        cat = item.get("cat")
+        if cat != "frame":
+            return None
+        cache = os.path.join(self.cache_dir, "thumb3d")
+        path = os.path.join(cache, key + ".png")
+        try:
+            from PIL import Image
+            if os.path.isfile(path):
+                im = Image.open(path).convert("RGBA")
+                im.info["z3d"] = True
+                return im
+        except Exception:
+            return None
+        try:
+            import zwift_3d as z3d
+            sc = z3d.load_bike(key, None, self.data_root, cap=9000)
+            if not sc:
+                return None
+            im = z3d.render(sc, (240, 200), yaw=0.62, pitch=-0.03, zoom=1.10,
+                            bg=(233, 235, 238), ss=1.4, shadow=False, reflection=False,
+                            rings=False, boost=1.0)
+            im = im.convert("RGB")
+            im.info["z3d"] = True
+            os.makedirs(cache, exist_ok=True)
+            im.save(path)
+            return im
+        except Exception:
+            return None
+
     def image_for(self, item):
         """装备图。车衣/袜子若拿到的是 UV 贴图（1024² 多联版），裁出左上角单件正面。"""
         if not item:
@@ -255,6 +286,11 @@ class GearDB:
         if ck in self._img_cache:
             return self._img_cache[ck]
         im = self.image(key)
+        if im is None or (item.get("cat") == "frame" and self._too_dark(im)):
+            im3 = self._thumb3d(item, key)
+            if im3 is not None:
+                self._img_cache[ck] = im3
+                return im3
         if im is None:
             return None
         if item.get("cat") in ("jersey", "socks") and not key.endswith("_thumb"):
@@ -264,6 +300,27 @@ class GearDB:
                 im = self._cut_white(im)
         self._img_cache[ck] = im
         return im
+
+    @staticmethod
+    def _too_dark(im):
+        """这张客户端图在浅色卡片上能不能看：过黑、全白线稿、或者几乎是空的，都算不能。"""
+        try:
+            a = im.convert("RGBA")
+            px = list(a.getchannel("A").resize((32, 32)).getdata())
+            if min(px) < 250:
+                cover = sum(1 for v in px if v > 40) / float(len(px))
+                if cover < 0.16:
+                    return True
+                op = a.convert("RGB").resize((32, 32))
+                vals = [sum(p) / 3.0 for p, al in zip(list(op.getdata()), px) if al > 40]
+                if not vals:
+                    return True
+                mean = sum(vals) / len(vals)
+                return mean < 26 or mean > 206
+            g = im.convert("L").resize((32, 32))
+            return (sum(g.getdata()) / 1024.0) < 38
+        except Exception:
+            return False
 
     def cat_icon(self, cat):
         icon = next((c[3] for c in CATS if c[0] == cat), None)

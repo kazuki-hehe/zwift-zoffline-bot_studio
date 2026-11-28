@@ -40,7 +40,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import tkinter.font as tkfont
 
-APP_VERSION = "1.7"
+APP_VERSION = "1.9"
 APP_TITLE = "BOT STUDIO · 浅墨殇影 · Zoffline 机器人编辑器 %s" % APP_VERSION
 
 # --------------------------------------------------------------- 配色 ----
@@ -3688,5 +3688,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 

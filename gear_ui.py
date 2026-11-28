@@ -47,7 +47,7 @@ CAP_DIM = "#9aa5b1"
 FONT_NUM = "Bahnschrift"
 FONT_UI = "Microsoft YaHei UI"
 S2, S3, S4, S5 = 8, 12, 16, 20
-VER = "1.7"
+VER = "1.9"
 
 
 def apply_palette(pal):
@@ -93,10 +93,8 @@ def _pv_bg():
 
 
 def _3d_grad():
-    """跟主题走：亮色用浅灰展厅底，暗色用深色展厅底（Zwift 车库那种感觉）。"""
-    if _is_light():                         # 亮色主题
-        return ((250, 251, 253), (223, 228, 234))
-    return ((30, 37, 46), (8, 11, 15))
+    """Zwift 车库/商店的 3D 陈列就是纯白棚拍底，跟主题无关，统一走浅色。"""
+    return ((253, 253, 254), (236, 238, 241))
 
 
 def rrect(cv, x0, y0, x1, y1, r, **kw):
@@ -119,6 +117,25 @@ def cut_white(im, thresh=232, soft=18):
             elif m >= thresh - soft:
                 px[x, y] = (r, g, b, int(a * (thresh - m) / float(soft)))
     return im
+
+
+def flatten_on(im, color):
+    """把带 alpha 的图铺到指定底色上（Tk 的 Canvas 不认 alpha，会画成黑块）。"""
+    from PIL import Image
+    im = im.convert("RGBA")
+    if color.startswith("#"):
+        color = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+    bg = Image.new("RGB", im.size, color)
+    bg.paste(im, (0, 0), im.split()[-1])
+    return bg
+
+
+def has_alpha(im):
+    try:
+        ex = im.convert("RGBA").getchannel("A").getextrema()
+        return ex[0] < 250
+    except Exception:
+        return False
 
 
 class Card(tk.Canvas):
@@ -181,7 +198,8 @@ class Card(tk.Canvas):
     def _paint_state(self):
         self.delete("state")
         if self.selected:
-            rrect(self, 2, 2, CARD_W - 2, CARD_H - 2, 10, outline=ORANGE, width=2, tags="state")
+            rrect(self, 2, 2, CARD_W - 2, CARD_H - 2, 10, fill="", outline=ORANGE,
+                  width=2, tags="state")
             self.create_oval(CARD_W - 26, 6, CARD_W - 6, 26, fill=GREEN, outline="", tags="state")
             self.create_text(CARD_W - 16, 16, text="✓", fill="#0b1218",
                              font=(FONT_UI, 10, "bold"), tags="state")
@@ -495,14 +513,25 @@ class GarageWindow(tk.Toplevel):
         return key if key.startswith(cat + "_") else None
 
     def _3d_model_key(self, cat, cur):
-        """整车预览：车架取选中的那台（否则用车手当前车架），轮组同理。"""
-        if z3d is None or cat not in ("frame", "wheel"):
+        """整车预览：车架取选中的那台（否则用车手当前车架），轮组同理；车衣出车手。"""
+        if z3d is None or cat not in ("frame", "wheel", "jersey"):
             return None
         root = getattr(self.db, "data_root", None)
         if not root or not os.path.isdir(root):
             return None
+        if cat == "jersey":
+            it = self.db.by_id.get((cur or {}).get("id")) or (cur or {})
+            jk = (it.get("img") or it.get("name") or "")
+            if not jk:
+                jk = self._item_key("jersey", (cur or {}).get("id")) or ""
+            if not jk or not z3d.find_jersey(jk, root):
+                return None
+            return "rider|" + jk
         fk = self._item_key("frame", (cur or {}).get("id") if cat == "frame" else None)
         wk = self._item_key("wheel", (cur or {}).get("id") if cat == "wheel" else None)
+        if cat == "wheel" and not fk:
+            # 轮组页也照客户端的样：把这台车（车手当前车架）整套摆出来，只换轮子
+            fk = self._item_key("frame")
         try:
             if fk and not z3d.has_model("frame", fk, root):
                 fk = None
@@ -549,8 +578,17 @@ class GarageWindow(tk.Toplevel):
         self._3d_key = key
         self._3d_phase = 0.0
         self._3d_yaw = 0.62
-        self._3d_pitch = -0.03
-        self._3d_zoom = 1.12
+        self._3d_pitch = 0.03
+        self._3d_zoom = 0.96        # 车上有骑手，比单看车架要再缩一点才不出框
+        if key.startswith("rider|"):
+            self._3d_yaw = 2.05
+            self._3d_pitch = -0.01
+            self._3d_zoom = 0.92
+        elif key.startswith("|"):
+            # 只有轮组、没有车架时，单只轮子要按整幅构图缩下来，不然会被框裁掉
+            self._3d_yaw = -0.52     # 这个角度轮圈上的字标才是正的
+            self._3d_pitch = -0.02
+            self._3d_zoom = 0.60
         self._3d_hq = True
         self._3d_rings = []
         if key in self._3d_scene_cache:
@@ -561,14 +599,37 @@ class GarageWindow(tk.Toplevel):
         self._3d_scene = None
         self._3d_note = "3D 网格解析中…"
         root = self.db.data_root
+        if key.startswith("rider|"):
+            jk = key.split("|", 1)[1]
+
+            def work():
+                sc = None
+                try:
+                    sc = z3d.load_rider(jk, root)
+                except Exception:
+                    sc = None
+                self._q.put(("s3d:" + key, sc))
+
+            threading.Thread(target=work, daemon=True).start()
+            self._pump()
+            return
         fk, wk = (key.split("|", 1) + ["", ""])[:2]
+        try:
+            jk = self._item_key("jersey") or ""
+        except Exception:
+            jk = ""
 
         def work():
             sc = None
             try:
-                sc = z3d.load_bike(fk or None, wk or None, root)
+                sc = z3d.load_bike_rider(fk or None, wk or None, jk, root)
             except Exception:
                 sc = None
+            if sc is None:
+                try:
+                    sc = z3d.load_bike(fk or None, wk or None, root)
+                except Exception:
+                    sc = None
             self._q.put(("s3d:" + key, sc))
 
         threading.Thread(target=work, daemon=True).start()
@@ -588,6 +649,7 @@ class GarageWindow(tk.Toplevel):
 
     def _3d_step(self):
         self._3d_job = None
+        self._drain()          # 渲染线程的帧靠这里回流（缩略图队列停摆时也照收）
         try:
             alive = self.winfo_exists()
         except Exception:
@@ -611,24 +673,31 @@ class GarageWindow(tk.Toplevel):
                 pass
             bg = _hex_rgb(bg)
             grad = _3d_grad()
-            boost = 1.0 if _is_light() else 1.12
+            boost = 1.0
             # 交互中（拖拽/自转）走轻量网格 + 低超采样，停手后再补一张高质量静帧
             if moving:
                 use = z3d.lite_scene(sc, 4200)
                 ss = 1.15
             else:
                 use = sc
-                ss = 1.75
+                ss = 1.5
                 self._3d_hq = False
             rings = self.cat == "wheel"
 
             def work():
                 out = (None, [])
                 try:
-                    out = z3d.render(use, (W, H), yaw=yaw, pitch=pitch,
+                    got = z3d.render(use, (W, H), yaw=yaw, pitch=pitch,
                                      zoom=zoom, bg=bg, grad=grad, ss=ss,
                                      shadow=True, boost=boost, rings=rings,
-                                     reflection=not moving)
+                                     reflection=not moving, textured=not moving)
+                    img, rgs = got if isinstance(got, tuple) else (got, [])
+                    if img is not None and str(self._3d_key).startswith("|"):
+                        # 单只轮子的字标只贴了一侧，镜像回来才不会反字（轮子是圆的，翻过来也一样）
+                        from PIL import Image as _I
+                        img = img.transpose(_I.FLIP_LEFT_RIGHT)
+                        rgs = [dict(r, cx=W - r["cx"]) for r in rgs]
+                    out = (img, rgs)
                 except Exception:
                     out = (None, [])
                 self._q.put(("s3di:", out))
@@ -674,7 +743,8 @@ class GarageWindow(tk.Toplevel):
         cv = self.pv_canvas
         w, h = self._pv_geom()
         cv.delete("all")
-        rrect(cv, 1, 1, w - 1, h - 1, 10, fill=_pv_bg(), outline=LINE)
+        rrect(cv, 1, 1, w - 1, h - 1, 10, fill="#fcfcfd",
+              outline="#e3e7ec" if self._3d_scene else LINE)
         if self._3d_photo is not None:
             cv.create_image(w // 2, h // 2 - 4, image=self._3d_photo)
             self._paint_rings()
@@ -704,15 +774,15 @@ class GarageWindow(tk.Toplevel):
                            outline=RING_SOFT, width=1, tags="ring")
 
     def _3d_hud(self):
-        """3D 角标与操作提示：中性胶囊角标，橙只留给装备本身。"""
+        """3D 角标与操作提示：Zwift 那种白棚里的浅灰标签。"""
         cv = self.pv_canvas
         w, h = self._pv_geom()
         cv.delete("hud")
-        rrect(cv, 12, 12, 46, 31, 9, fill=PANEL3, outline=LINE, tags="hud")
-        cv.create_text(29, 21.5, text="3D", fill=SUB,
+        rrect(cv, 12, 12, 46, 31, 9, fill="#ffffff", outline="#dfe3e8", tags="hud")
+        cv.create_text(29, 21.5, text="3D", fill="#7c848e",
                        font=(FONT_NUM, 8), tags="hud")
         cv.create_text(w - 14, h - 12, text="拖动旋转", anchor="e",
-                       fill=DIM, font=(FONT_UI, 8), tags="hud")
+                       fill="#98a1ab", font=(FONT_UI, 8), tags="hud")
 
     def _sync_preview(self):
         cat = self.cat
@@ -974,8 +1044,11 @@ class GarageWindow(tk.Toplevel):
                         im = self.db.image_for(item)
                         if im is not None:
                             im = im.convert("RGBA")
-                            if key.startswith(("frame_", "wheel_")):
-                                im = cut_white(im)
+                            if not bool((getattr(im, "info", None) or {}).get("z3d")):
+                                # 客户端图标多是白底或透明底：抠白后铺到卡片底色，
+                                # Tk 不认 alpha，直接画会变黑块；留白底又会露出一块白框。
+                                im = cut_white(im, 246, 10)
+                                im = flatten_on(im, TILE)
                             im.thumbnail((IMG, IMG))
                     except Exception:
                         im = None
@@ -1073,7 +1146,7 @@ class GarageWindow(tk.Toplevel):
                     pending = True
             elif icon_ph is not None and card._icon is None:
                 card.set_icon(icon_ph)
-        if pending or self._loading:
+        if pending or self._loading or (self._3d_note == "3D 网格解析中…" and not self._3d_scene):
             self._pump_job = self.after(120, self._pump_step)
         else:
             self._sync_preview()
@@ -1166,6 +1239,8 @@ class GarageWindow(tk.Toplevel):
         self.profile_path = path
         self._toast("已写入 %s · %d 项装备 · %d 字节（原档已备份 .bak）" % (
             os.path.basename(path), len(gear), n))
+
+
 
 
 
